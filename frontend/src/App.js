@@ -1,53 +1,97 @@
-import { useEffect } from "react";
+import React from "react";
 import "@/App.css";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-import axios from "axios";
-import { HOME } from "@/constants/testIds";
+import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
+import { AuthProvider } from "@/contexts/AuthContext";
+import { Toaster } from "sonner";
 
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-const API = `${BACKEND_URL}/api`;
+import Layout from "@/components/Layout";
+import ProtectedRoute from "@/components/ProtectedRoute";
+import Login from "@/pages/Login";
+import AuthCallback from "@/pages/AuthCallback";
+import Landing from "@/pages/Landing";
+import Directory from "@/pages/Directory";
+import CelebrityProfile from "@/pages/CelebrityProfile";
+import UserProfile from "@/pages/UserProfile";
+import AdminPanel from "@/pages/AdminPanel";
 
-const Home = () => {
-  const helloWorldApi = async () => {
-    try {
-      const response = await axios.get(`${API}/`);
-      console.log(response.data.message);
-    } catch (e) {
-      console.error(e, `errored out requesting / api`);
-    }
-  };
-
-  useEffect(() => {
-    helloWorldApi();
-  }, []);
-
+function AppRouter() {
+  const location = useLocation();
+  // Detect session_id in URL fragment SYNCHRONOUSLY during render to avoid race conditions
+  if (location.hash?.includes("session_id=")) {
+    return <AuthCallback />;
+  }
   return (
-    <div>
-      <header className="App-header">
-        <a
-          data-testid={HOME.emergentLink}
-          className="App-link"
-          href="https://emergent.sh"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <img src="https://avatars.githubusercontent.com/in/1201222?s=120&u=2686cf91179bbafbc7a71bfbc43004cf9ae1acea&v=4" />
-        </a>
-        <p className="mt-5">Building something incredible ~!</p>
-      </header>
-    </div>
+    <Routes>
+      <Route path="/login" element={<Login />} />
+      <Route
+        path="/"
+        element={
+          <ProtectedRoute>
+            <Layout>
+              <Landing />
+            </Layout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/celebrities"
+        element={
+          <ProtectedRoute>
+            <Layout>
+              <Directory />
+            </Layout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/celebrities/:id"
+        element={
+          <ProtectedRoute>
+            <Layout>
+              <CelebrityProfile />
+            </Layout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/profile"
+        element={
+          <ProtectedRoute>
+            <Layout>
+              <UserProfile />
+            </Layout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin"
+        element={
+          <ProtectedRoute adminOnly>
+            <Layout>
+              <AdminPanel />
+            </Layout>
+          </ProtectedRoute>
+        }
+      />
+    </Routes>
   );
-};
+}
 
 function App() {
   return (
     <div className="App">
       <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Home />}>
-            <Route index element={<Home />} />
-          </Route>
-        </Routes>
+        <AuthProvider>
+          <AppRouter />
+          <Toaster theme="dark" position="bottom-right" toastOptions={{
+            style: {
+              background: "#141417",
+              border: "1px solid #27272A",
+              color: "#F5F5DC",
+              fontFamily: "Outfit, sans-serif",
+            }
+          }} />
+        </AuthProvider>
       </BrowserRouter>
     </div>
   );

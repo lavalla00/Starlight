@@ -1,72 +1,486 @@
-from fastapi import FastAPI, APIRouter
+from fastapi import FastAPI, APIRouter, HTTPException, Request, Response, UploadFile, File, Form, Query, Header, Cookie
+from fastapi.responses import Response as FastResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import logging
-from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict
-from typing import List
+import requests as http_requests
 import uuid
-from datetime import datetime, timezone
-
+from pathlib import Path
+from pydantic import BaseModel, Field
+from typing import List, Optional
+from datetime import datetime, timezone, timedelta
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
-# MongoDB connection
 mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
-# Create the main app without a prefix
-app = FastAPI()
+EMERGENT_LLM_KEY = os.environ.get("EMERGENT_LLM_KEY")
+APP_NAME = os.environ.get("APP_NAME", "starlight")
+ADMIN_EMAILS = [e.strip().lower() for e in os.environ.get("ADMIN_EMAILS", "").split(",") if e.strip()]
 
-# Create a router with the /api prefix
+STORAGE_URL = "https://integrations.emergentagent.com/objstore/api/v1/storage"
+AUTH_SESSION_URL = "https://demobackend.emergentagent.com/auth/v1/env/oauth/session-data"
+
+storage_key = None
+
+def init_storage():
+    global storage_key
+    if storage_key:
+        return storage_key
+    resp = http_requests.post(f"{STORAGE_URL}/init", json={"emergent_key": EMERGENT_LLM_KEY}, timeout=30)
+    resp.raise_for_status()
+    storage_key = resp.json()["storage_key"]
+    return storage_key
+
+def put_object(path: str, data: bytes, content_type: str):
+    key = init_storage()
+    resp = http_requests.put(
+        f"{STORAGE_URL}/objects/{path}",
+        headers={"X-Storage-Key": key, "Content-Type": content_type},
+        data=data, timeout=120,
+    )
+    resp.raise_for_status()
+    return resp.json()
+
+def get_object(path: str):
+    key = init_storage()
+    resp = http_requests.get(
+        f"{STORAGE_URL}/objects/{path}",
+        headers={"X-Storage-Key": key}, timeout=60,
+    )
+    resp.raise_for_status()
+    return resp.content, resp.headers.get("Content-Type", "application/octet-stream")
+
+app = FastAPI()
 api_router = APIRouter(prefix="/api")
 
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+logger = logging.getLogger(__name__)
 
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
-    
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
+# ============= MODELS =============
+def now_iso():
+    return datetime.now(timezone.utc).isoformat()
 
-# Add your routes to the router instead of directly to app
-@api_router.get("/")
-async def root():
-    return {"message": "Hello World"}
+class User(BaseModel):
+    user_id: str
+    email: str
+    name: str
+    picture: Optional[str] = None
+    is_admin: bool = False
+    bio: Optional[str] = ""
+    headline: Optional[str] = ""
+    avatar_path: Optional[str] = None
+    banner_path: Optional[str] = None
+    created_at: str
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
-    
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
-    
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
+class Concert(BaseModel):
+    id: str
+    date: str  # ISO date
+    venue: str
+    city: str
+    country: str
+    ticket_url: Optional[str] = None
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).to_list(1000)
-    
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
-    
-    return status_checks
+class CareerItem(BaseModel):
+    id: str
+    title: str
+    year: Optional[str] = None
+    description: Optional[str] = ""
 
-# Include the router in the main app
+class Celebrity(BaseModel):
+    id: str
+    name: str
+    headline: str
+    category: str  # Musician, Actor, Athlete, etc.
+    nationality: Optional[str] = ""
+    born: Optional[str] = ""
+    debut_year: Optional[str] = ""
+    biography: str = ""
+    avatar_path: Optional[str] = None
+    banner_path: Optional[str] = None
+    works: List[dict] = []        # discography/filmography {title, year, type, cover_path}
+    career: List[dict] = []        # career highlights
+    awards: List[str] = []
+    concerts: List[dict] = []      # concert dates
+    created_by: str
+    created_at: str
+    updated_at: str
+
+class ModeratorUpdate(BaseModel):
+    id: str
+    title: str
+    body: str
+    image_path: Optional[str] = None
+    author_id: str
+    author_name: str
+    created_at: str
+
+
+# ============= AUTH HELPER =============
+async def get_current_user(request: Request) -> Optional[dict]:
+    token = request.cookies.get("session_token")
+    if not token:
+        auth = request.headers.get("Authorization") or request.headers.get("authorization")
+        if auth and auth.lower().startswith("bearer "):
+            token = auth.split(" ", 1)[1].strip()
+    if not token:
+        return None
+    session = await db.user_sessions.find_one({"session_token": token}, {"_id": 0})
+    if not session:
+        return None
+    expires_at = session.get("expires_at")
+    if isinstance(expires_at, str):
+        expires_at = datetime.fromisoformat(expires_at)
+    if expires_at and expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if expires_at and expires_at < datetime.now(timezone.utc):
+        return None
+    user = await db.users.find_one({"user_id": session["user_id"]}, {"_id": 0})
+    return user
+
+async def require_user(request: Request) -> dict:
+    user = await get_current_user(request)
+    if not user:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    return user
+
+async def require_admin(request: Request) -> dict:
+    user = await require_user(request)
+    if not user.get("is_admin"):
+        raise HTTPException(status_code=403, detail="Admin only")
+    return user
+
+
+# ============= AUTH ROUTES =============
+class SessionExchange(BaseModel):
+    session_id: str
+
+@api_router.post("/auth/session")
+async def auth_session(payload: SessionExchange, response: Response):
+    try:
+        r = http_requests.get(
+            AUTH_SESSION_URL,
+            headers={"X-Session-ID": payload.session_id},
+            timeout=20,
+        )
+        r.raise_for_status()
+        data = r.json()
+    except Exception as e:
+        logger.error(f"Auth session exchange failed: {e}")
+        raise HTTPException(status_code=401, detail="Invalid session_id")
+
+    email = data["email"].lower()
+    name = data["name"]
+    picture = data.get("picture")
+    session_token = data["session_token"]
+
+    existing = await db.users.find_one({"email": email}, {"_id": 0})
+    user_count = await db.users.count_documents({})
+    if existing:
+        user_id = existing["user_id"]
+        # promote if matches admin list
+        if email in ADMIN_EMAILS and not existing.get("is_admin"):
+            await db.users.update_one({"user_id": user_id}, {"$set": {"is_admin": True}})
+        await db.users.update_one(
+            {"user_id": user_id},
+            {"$set": {"name": name, "picture": picture}}
+        )
+    else:
+        user_id = f"user_{uuid.uuid4().hex[:12]}"
+        is_admin = (email in ADMIN_EMAILS) or (user_count == 0)  # first ever user is admin
+        await db.users.insert_one({
+            "user_id": user_id,
+            "email": email,
+            "name": name,
+            "picture": picture,
+            "is_admin": is_admin,
+            "bio": "",
+            "headline": "",
+            "avatar_path": None,
+            "banner_path": None,
+            "created_at": now_iso(),
+        })
+
+    expires_at = datetime.now(timezone.utc) + timedelta(days=7)
+    await db.user_sessions.insert_one({
+        "session_token": session_token,
+        "user_id": user_id,
+        "expires_at": expires_at,
+        "created_at": datetime.now(timezone.utc),
+    })
+
+    response.set_cookie(
+        key="session_token",
+        value=session_token,
+        httponly=True,
+        secure=True,
+        samesite="none",
+        max_age=7 * 24 * 60 * 60,
+        path="/",
+    )
+    user = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    return {"user": user, "session_token": session_token}
+
+@api_router.get("/auth/me")
+async def auth_me(request: Request):
+    user = await get_current_user(request)
+    if not user:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    return user
+
+@api_router.post("/auth/logout")
+async def logout(request: Request, response: Response):
+    token = request.cookies.get("session_token")
+    if not token:
+        auth = request.headers.get("Authorization", "")
+        if auth.lower().startswith("bearer "):
+            token = auth.split(" ", 1)[1].strip()
+    if token:
+        await db.user_sessions.delete_one({"session_token": token})
+    response.delete_cookie("session_token", path="/")
+    return {"ok": True}
+
+
+# ============= USER PROFILE =============
+class UserUpdate(BaseModel):
+    headline: Optional[str] = None
+    bio: Optional[str] = None
+    avatar_path: Optional[str] = None
+    banner_path: Optional[str] = None
+
+@api_router.patch("/users/me")
+async def update_me(payload: UserUpdate, request: Request):
+    user = await require_user(request)
+    updates = {k: v for k, v in payload.model_dump().items() if v is not None}
+    if updates:
+        await db.users.update_one({"user_id": user["user_id"]}, {"$set": updates})
+    fresh = await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0})
+    return fresh
+
+
+# ============= CELEBRITIES =============
+class CelebrityCreate(BaseModel):
+    name: str
+    headline: str
+    category: str
+    nationality: Optional[str] = ""
+    born: Optional[str] = ""
+    debut_year: Optional[str] = ""
+    biography: Optional[str] = ""
+    avatar_path: Optional[str] = None
+    banner_path: Optional[str] = None
+    awards: Optional[List[str]] = []
+    works: Optional[List[dict]] = []
+    career: Optional[List[dict]] = []
+
+class CelebrityUpdate(BaseModel):
+    name: Optional[str] = None
+    headline: Optional[str] = None
+    category: Optional[str] = None
+    nationality: Optional[str] = None
+    born: Optional[str] = None
+    debut_year: Optional[str] = None
+    biography: Optional[str] = None
+    avatar_path: Optional[str] = None
+    banner_path: Optional[str] = None
+    awards: Optional[List[str]] = None
+    works: Optional[List[dict]] = None
+    career: Optional[List[dict]] = None
+
+@api_router.get("/celebrities")
+async def list_celebrities(request: Request, q: Optional[str] = None, category: Optional[str] = None):
+    await require_user(request)
+    query = {}
+    if q:
+        query["name"] = {"$regex": q, "$options": "i"}
+    if category:
+        query["category"] = category
+    cursor = db.celebrities.find(query, {"_id": 0}).sort("created_at", -1)
+    return await cursor.to_list(500)
+
+@api_router.get("/celebrities/{cid}")
+async def get_celebrity(cid: str, request: Request):
+    await require_user(request)
+    doc = await db.celebrities.find_one({"id": cid}, {"_id": 0})
+    if not doc:
+        raise HTTPException(404, "Celebrity not found")
+    return doc
+
+@api_router.post("/celebrities")
+async def create_celebrity(payload: CelebrityCreate, request: Request):
+    admin = await require_admin(request)
+    cid = f"cel_{uuid.uuid4().hex[:12]}"
+    doc = {
+        "id": cid,
+        **payload.model_dump(),
+        "concerts": [],
+        "created_by": admin["user_id"],
+        "created_at": now_iso(),
+        "updated_at": now_iso(),
+    }
+    await db.celebrities.insert_one(doc)
+    doc.pop("_id", None)
+    return doc
+
+@api_router.patch("/celebrities/{cid}")
+async def update_celebrity(cid: str, payload: CelebrityUpdate, request: Request):
+    await require_admin(request)
+    updates = {k: v for k, v in payload.model_dump().items() if v is not None}
+    updates["updated_at"] = now_iso()
+    result = await db.celebrities.update_one({"id": cid}, {"$set": updates})
+    if result.matched_count == 0:
+        raise HTTPException(404, "Not found")
+    return await db.celebrities.find_one({"id": cid}, {"_id": 0})
+
+@api_router.delete("/celebrities/{cid}")
+async def delete_celebrity(cid: str, request: Request):
+    await require_admin(request)
+    await db.celebrities.delete_one({"id": cid})
+    return {"ok": True}
+
+
+# ============= CONCERTS =============
+class ConcertCreate(BaseModel):
+    date: str
+    venue: str
+    city: str
+    country: str
+    ticket_url: Optional[str] = ""
+
+@api_router.post("/celebrities/{cid}/concerts")
+async def add_concert(cid: str, payload: ConcertCreate, request: Request):
+    await require_admin(request)
+    celeb = await db.celebrities.find_one({"id": cid}, {"_id": 0})
+    if not celeb:
+        raise HTTPException(404, "Celebrity not found")
+    concert = {"id": f"con_{uuid.uuid4().hex[:10]}", **payload.model_dump()}
+    await db.celebrities.update_one({"id": cid}, {"$push": {"concerts": concert}})
+    return concert
+
+@api_router.delete("/celebrities/{cid}/concerts/{con_id}")
+async def delete_concert(cid: str, con_id: str, request: Request):
+    await require_admin(request)
+    await db.celebrities.update_one({"id": cid}, {"$pull": {"concerts": {"id": con_id}}})
+    return {"ok": True}
+
+@api_router.get("/concerts")
+async def all_concerts(request: Request):
+    await require_user(request)
+    cursor = db.celebrities.find({}, {"_id": 0, "id": 1, "name": 1, "concerts": 1, "avatar_path": 1})
+    all_items = []
+    async for c in cursor:
+        for concert in c.get("concerts", []):
+            all_items.append({
+                **concert,
+                "celebrity_id": c["id"],
+                "celebrity_name": c["name"],
+                "celebrity_avatar": c.get("avatar_path"),
+            })
+    all_items.sort(key=lambda x: x.get("date", ""))
+    return all_items
+
+
+# ============= MODERATOR UPDATES =============
+class UpdateCreate(BaseModel):
+    title: str
+    body: str
+    image_path: Optional[str] = None
+
+@api_router.get("/updates")
+async def list_updates(request: Request):
+    await require_user(request)
+    cursor = db.moderator_updates.find({}, {"_id": 0}).sort("created_at", -1)
+    return await cursor.to_list(100)
+
+@api_router.post("/updates")
+async def create_update(payload: UpdateCreate, request: Request):
+    admin = await require_admin(request)
+    doc = {
+        "id": f"upd_{uuid.uuid4().hex[:10]}",
+        **payload.model_dump(),
+        "author_id": admin["user_id"],
+        "author_name": admin["name"],
+        "created_at": now_iso(),
+    }
+    await db.moderator_updates.insert_one(doc)
+    doc.pop("_id", None)
+    return doc
+
+@api_router.delete("/updates/{uid}")
+async def delete_update(uid: str, request: Request):
+    await require_admin(request)
+    await db.moderator_updates.delete_one({"id": uid})
+    return {"ok": True}
+
+
+# ============= UPLOADS =============
+MIME = {
+    "jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png",
+    "gif": "image/gif", "webp": "image/webp",
+}
+
+@api_router.post("/upload")
+async def upload_file(request: Request, file: UploadFile = File(...)):
+    user = await require_user(request)
+    ext = (file.filename or "bin").rsplit(".", 1)[-1].lower()
+    content_type = MIME.get(ext, file.content_type or "application/octet-stream")
+    path = f"{APP_NAME}/uploads/{user['user_id']}/{uuid.uuid4().hex}.{ext}"
+    data = await file.read()
+    result = put_object(path, data, content_type)
+    await db.files.insert_one({
+        "id": str(uuid.uuid4()),
+        "storage_path": result["path"],
+        "original_filename": file.filename,
+        "content_type": content_type,
+        "size": result.get("size", len(data)),
+        "is_deleted": False,
+        "uploaded_by": user["user_id"],
+        "created_at": now_iso(),
+    })
+    return {"path": result["path"], "url": f"/api/files/{result['path']}"}
+
+@api_router.get("/files/{path:path}")
+async def serve_file(path: str, request: Request, auth: Optional[str] = Query(None)):
+    # Allow auth via cookie, Authorization header, or ?auth= query param
+    if not (request.cookies.get("session_token") or request.headers.get("Authorization") or auth):
+        raise HTTPException(401, "Not authenticated")
+    # If auth query provided, bypass header check by treating it as bearer
+    token = request.cookies.get("session_token")
+    if not token:
+        ah = request.headers.get("Authorization", "")
+        if ah.lower().startswith("bearer "):
+            token = ah.split(" ", 1)[1].strip()
+    if not token:
+        token = auth
+    session = await db.user_sessions.find_one({"session_token": token}, {"_id": 0})
+    if not session:
+        raise HTTPException(401, "Not authenticated")
+    record = await db.files.find_one({"storage_path": path, "is_deleted": False}, {"_id": 0})
+    if not record:
+        raise HTTPException(404, "File not found")
+    data, ct = get_object(path)
+    return FastResponse(content=data, media_type=record.get("content_type", ct))
+
+
+# ============= STARTUP =============
+@app.on_event("startup")
+async def on_startup():
+    try:
+        init_storage()
+        logger.info("Storage initialized")
+    except Exception as e:
+        logger.error(f"Storage init failed: {e}")
+
+@app.on_event("shutdown")
+async def on_shutdown():
+    client.close()
+
 app.include_router(api_router)
 
 app.add_middleware(
@@ -76,14 +490,3 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
-
-@app.on_event("shutdown")
-async def shutdown_db_client():
-    client.close()

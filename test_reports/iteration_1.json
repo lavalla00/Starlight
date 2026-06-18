@@ -1,0 +1,39 @@
+{
+  "summary": "End-to-end review of Starlight celebrity directory MVP. Backend: 25/25 pytest cases passed covering auth (Bearer + cookie + invalid), full celebrities CRUD with admin/non-admin/anonymous matrix, concert add/delete with permission checks, moderator updates, user profile PATCH, file upload + auth-gated file serving, and logout token revocation. Frontend: /login renders Continue with Google button, unauthenticated / redirects to /login, authenticated landing shows moderator-update-feed, Editor Admin name in header, seeded 'Welcome to Starlight' update, featured 'Aria Vance', and Royal Albert Hall in the concert marquee. /celebrities lists Aria, clicking opens /celebrities/cel_fa0f4bf8408c showing bio drop-cap, career highlights, works, vital stats sidebar and the seeded concert. /admin renders both data-testid buttons and lists seeded celeb + update. /profile renders headline/bio inputs and Save Profile button; save persists across reload. No critical issues found.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/celebrities, PATCH /api/celebrities/{id}, POST /api/celebrities/{id}/concerts, POST /api/updates", "issue": "Successful create/update returns HTTP 200 instead of conventional 201 (Created). Tests assert 200 because that is the actual behaviour; not blocking but worth aligning to REST conventions."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_starlight_backend.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "(Optional) Return 201 Created for POST endpoints to better follow REST conventions; current 200 is functional and consumed correctly by the frontend.",
+    "(Optional) /api/files/{path} accepts an ?auth=<token> query string fallback — useful for <img> tags but exposes the bearer token in URLs/logs. Consider keeping the cookie/header path only (AuthImage already uses fetch with credentials), or signing short-lived tokens for the query variant."
+  ],
+  "critical_code_review_comments": [
+    "server.py is ~493 lines — fine for now but approaching the 700-line threshold; future expansion should split into routers (auth/celebrities/uploads).",
+    "All Mongo queries use {\"_id\": 0} projection — good. ObjectId leakage not observed in any response.",
+    "get_current_user accepts session_token via cookie or Authorization Bearer header consistently — solid.",
+    "first-user-auto-admin bootstrap in /api/auth/session is convenient for dev but could be a footgun in production; ADMIN_EMAILS env should be authoritative.",
+    "/api/files/{path} query-param auth (?auth=) leaks session tokens via URL/logs/referrer headers (see action_items)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_starlight_backend.py (new)"
+  ],
+  "success_rate": {"backend": "100% (25/25)", "frontend": "100% on tested flows"},
+  "test_credentials": "Admin Bearer token sess_test_1781810555498 (user_id admin_test_1781810555498) — read from /app/memory/test_credentials.md.",
+  "seed_data_creation": "Test created and cleaned up: (1) non-admin user nonadmin_test_<ts> + matching session for permission tests, (2) ephemeral logout_test_<ts> user + session for logout revocation test, (3) one image upload via /api/upload (left in storage; rows are stored under uploaded_by=admin user). Admin's headline/bio were updated to 'Test Headline 123' / 'Test bio body 123' during /profile save persistence test — main agent can reset if cosmetic.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Backend regression suite lives at /app/backend/tests/test_starlight_backend.py. Run with: pytest /app/backend/tests/test_starlight_backend.py -v --junitxml=/app/test_reports/pytest/pytest_results.xml. Admin session token sess_test_1781810555498 is seeded; non-admin fixture self-seeds and cleans up via mongosh. data-testid hooks present: auth-google-login-button, moderator-update-feed, admin-create-celebrity-button, admin-create-update-button. Frontend cookie attrs that worked: domain=profile-stars.preview.emergentagent.com, path=/, httpOnly=true, secure=true, sameSite=None.",
+  "rca of the issue": "N/A — no failing flows."
+}
