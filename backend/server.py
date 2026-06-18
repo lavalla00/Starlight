@@ -295,21 +295,33 @@ class CelebrityUpdate(BaseModel):
 
 @api_router.get("/celebrities")
 async def list_celebrities(request: Request, q: Optional[str] = None, category: Optional[str] = None):
-    await require_user(request)
+    user = await require_user(request)
     query = {}
     if q:
         query["name"] = {"$regex": q, "$options": "i"}
     if category:
         query["category"] = category
     cursor = db.celebrities.find(query, {"_id": 0}).sort("created_at", -1)
-    return await cursor.to_list(500)
+    items = await cursor.to_list(500)
+    my_follows = {
+        f["celebrity_id"]
+        async for f in db.follows.find({"user_id": user["user_id"]}, {"_id": 0, "celebrity_id": 1})
+    }
+    for c in items:
+        c["followers_count"] = await db.follows.count_documents({"celebrity_id": c["id"]})
+        c["is_following"] = c["id"] in my_follows
+    return items
 
 @api_router.get("/celebrities/{cid}")
 async def get_celebrity(cid: str, request: Request):
-    await require_user(request)
+    user = await require_user(request)
     doc = await db.celebrities.find_one({"id": cid}, {"_id": 0})
     if not doc:
         raise HTTPException(404, "Celebrity not found")
+    doc["followers_count"] = await db.follows.count_documents({"celebrity_id": cid})
+    doc["is_following"] = (
+        await db.follows.count_documents({"celebrity_id": cid, "user_id": user["user_id"]}) > 0
+    )
     return doc
 
 @api_router.post("/celebrities")
@@ -342,7 +354,49 @@ async def update_celebrity(cid: str, payload: CelebrityUpdate, request: Request)
 async def delete_celebrity(cid: str, request: Request):
     await require_admin(request)
     await db.celebrities.delete_one({"id": cid})
+    await db.follows.delete_many({"celebrity_id": cid})
     return {"ok": True}
+
+
+# ============= FOLLOWS =============
+@api_router.post("/celebrities/{cid}/follow")
+async def follow_celebrity(cid: str, request: Request):
+    user = await require_user(request)
+    celeb = await db.celebrities.find_one({"id": cid}, {"_id": 0, "id": 1})
+    if not celeb:
+        raise HTTPException(404, "Celebrity not found")
+    await db.follows.update_one(
+        {"user_id": user["user_id"], "celebrity_id": cid},
+        {"$setOnInsert": {
+            "user_id": user["user_id"],
+            "celebrity_id": cid,
+            "created_at": now_iso(),
+        }},
+        upsert=True,
+    )
+    count = await db.follows.count_documents({"celebrity_id": cid})
+    return {"is_following": True, "followers_count": count}
+
+@api_router.delete("/celebrities/{cid}/follow")
+async def unfollow_celebrity(cid: str, request: Request):
+    user = await require_user(request)
+    await db.follows.delete_one({"user_id": user["user_id"], "celebrity_id": cid})
+    count = await db.follows.count_documents({"celebrity_id": cid})
+    return {"is_following": False, "followers_count": count}
+
+@api_router.get("/me/follows")
+async def my_follows(request: Request):
+    user = await require_user(request)
+    follow_docs = await db.follows.find(
+        {"user_id": user["user_id"]}, {"_id": 0}
+    ).sort("created_at", -1).to_list(500)
+    cids = [f["celebrity_id"] for f in follow_docs]
+    if not cids:
+        return []
+    celebs = await db.celebrities.find({"id": {"$in": cids}}, {"_id": 0}).to_list(500)
+    # preserve follow order
+    by_id = {c["id"]: c for c in celebs}
+    return [by_id[cid] for cid in cids if cid in by_id]
 
 
 # ============= CONCERTS =============

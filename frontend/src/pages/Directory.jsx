@@ -87,6 +87,13 @@ export default function Directory() {
                   {c.name}
                 </h3>
                 <p className="text-xs text-[#A1A1AA] mt-1 line-clamp-1">{c.headline}</p>
+                <div className="flex items-center gap-3 mt-2 text-[10px] text-[#A1A1AA]">
+                  <span className="text-[#D4AF37]">✦</span>
+                  <span>{c.followers_count ?? 0} {(c.followers_count ?? 0) === 1 ? "follower" : "followers"}</span>
+                  {c.is_following && (
+                    <span className="text-[#D4AF37] tracking-wider uppercase">· Following</span>
+                  )}
+                </div>
               </div>
             </Link>
           ))}

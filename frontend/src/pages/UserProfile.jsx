@@ -1,8 +1,9 @@
-import React, { useState } from "react";
-import { uploadFile, updateMe } from "@/lib/api";
+import React, { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { uploadFile, updateMe, myFollows } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import AuthImage from "@/components/AuthImage";
-import { Camera, Save } from "lucide-react";
+import { Camera, Save, Heart } from "lucide-react";
 import { toast } from "sonner";
 
 export default function UserProfile() {
@@ -10,6 +11,11 @@ export default function UserProfile() {
   const [headline, setHeadline] = useState(user?.headline || "");
   const [bio, setBio] = useState(user?.bio || "");
   const [saving, setSaving] = useState(false);
+  const [follows, setFollows] = useState([]);
+
+  useEffect(() => {
+    myFollows().then(setFollows).catch(() => {});
+  }, []);
 
   if (!user) return null;
 
@@ -104,13 +110,55 @@ export default function UserProfile() {
               <Save className="w-4 h-4" /> {saving ? "Saving…" : "Save Profile"}
             </button>
           </div>
-          <aside className="lg:col-span-4">
+          <aside className="lg:col-span-4 space-y-6">
             <div className="bg-[#141417] border border-[#27272A] p-6">
               <p className="overline mb-3">Editor Notes</p>
               <p className="text-sm text-[#A1A1AA] font-light leading-relaxed">
                 Your profile is visible to other members. Use the banner and
                 avatar to define your editorial identity.
               </p>
+            </div>
+
+            <div className="bg-[#141417] border border-[#27272A] p-6" data-testid="following-section">
+              <p className="overline mb-3 flex items-center gap-2">
+                <Heart className="w-3 h-3 text-[#D4AF37]" /> Following
+                <span className="text-[#52525B] font-normal tracking-normal normal-case">
+                  · {follows.length}
+                </span>
+              </p>
+              {follows.length === 0 ? (
+                <p className="text-sm text-[#A1A1AA] font-light">
+                  You&apos;re not following anyone yet.{" "}
+                  <Link to="/celebrities" className="text-[#D4AF37] hover:underline">
+                    Browse the directory →
+                  </Link>
+                </p>
+              ) : (
+                <ul className="space-y-3">
+                  {follows.map((c) => (
+                    <li key={c.id}>
+                      <Link
+                        to={`/celebrities/${c.id}`}
+                        className="flex items-center gap-3 group"
+                        data-testid={`following-item-${c.id}`}
+                      >
+                        <AuthImage
+                          path={c.avatar_path}
+                          fallback="https://images.unsplash.com/photo-1527203561188-dae1bc1a417f?w=80&h=80&fit=crop"
+                          alt={c.name}
+                          className="w-10 h-10 rounded-full object-cover border border-[#27272A] group-hover:border-[#D4AF37]/60 transition-colors"
+                        />
+                        <div className="min-w-0">
+                          <p className="font-serif text-[#F5F5DC] text-sm leading-tight truncate group-hover:text-[#D4AF37] transition-colors">
+                            {c.name}
+                          </p>
+                          <p className="text-[10px] text-[#52525B] truncate">{c.category}</p>
+                        </div>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           </aside>
         </div>

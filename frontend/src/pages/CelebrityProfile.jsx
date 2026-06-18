@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
-import { getCelebrity } from "@/lib/api";
+import { getCelebrity, followCelebrity, unfollowCelebrity } from "@/lib/api";
 import AuthImage from "@/components/AuthImage";
-import { Calendar, MapPin, Award, BookOpen, Film, Ticket, Globe, Cake } from "lucide-react";
+import { Calendar, MapPin, Award, BookOpen, Film, Ticket, Globe, Cake, Heart, Users } from "lucide-react";
+import { toast } from "sonner";
 
 function fmtDate(iso) {
   if (!iso) return "";
@@ -18,10 +19,27 @@ export default function CelebrityProfile() {
   const { id } = useParams();
   const [celeb, setCeleb] = useState(null);
   const [error, setError] = useState(null);
+  const [followBusy, setFollowBusy] = useState(false);
 
   useEffect(() => {
     getCelebrity(id).then(setCeleb).catch((e) => setError(e?.response?.data?.detail || "Not found"));
   }, [id]);
+
+  const toggleFollow = async () => {
+    if (!celeb || followBusy) return;
+    setFollowBusy(true);
+    try {
+      const res = celeb.is_following
+        ? await unfollowCelebrity(celeb.id)
+        : await followCelebrity(celeb.id);
+      setCeleb((c) => ({ ...c, is_following: res.is_following, followers_count: res.followers_count }));
+      toast.success(res.is_following ? `Following ${celeb.name}` : `Unfollowed ${celeb.name}`);
+    } catch (e) {
+      toast.error("Could not update follow status");
+    } finally {
+      setFollowBusy(false);
+    }
+  };
 
   if (error) {
     return (
@@ -62,12 +80,33 @@ export default function CelebrityProfile() {
             className="w-36 h-36 md:w-56 md:h-56 rounded-full object-cover border-4 border-[#0A0A0C] shadow-2xl"
             data-testid="celebrity-avatar"
           />
-          <div className="pb-2 md:pb-6">
+          <div className="pb-2 md:pb-6 flex-1">
             <p className="overline mb-2">{celeb.category}</p>
             <h1 className="font-serif text-4xl md:text-6xl text-[#F5F5DC] leading-none" data-testid="celebrity-name">
               {celeb.name}
             </h1>
             <p className="text-lg text-[#A1A1AA] mt-3 italic font-light max-w-2xl">{celeb.headline}</p>
+            <div className="flex flex-wrap items-center gap-4 mt-5">
+              <button
+                onClick={toggleFollow}
+                disabled={followBusy}
+                className={
+                  celeb.is_following
+                    ? "btn-outline inline-flex items-center gap-2"
+                    : "btn-gold inline-flex items-center gap-2"
+                }
+                data-testid="follow-button"
+                aria-pressed={celeb.is_following}
+              >
+                <Heart className={`w-4 h-4 ${celeb.is_following ? "fill-current" : ""}`} />
+                {celeb.is_following ? "Following" : "Follow"}
+              </button>
+              <span className="inline-flex items-center gap-2 text-sm text-[#A1A1AA]" data-testid="followers-count">
+                <Users className="w-4 h-4 text-[#D4AF37]" />
+                <span className="font-serif text-lg text-[#F5F5DC]">{celeb.followers_count ?? 0}</span>
+                {(celeb.followers_count ?? 0) === 1 ? "follower" : "followers"}
+              </span>
+            </div>
           </div>
         </div>
 

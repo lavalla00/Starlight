@@ -1,0 +1,35 @@
+{
+  "summary": "End-to-end validation of the new follow/unfollow feature for Starlight. Backend: 14/14 new follow-specific pytest cases pass (auth gates, 404, idempotent follow, idempotent unfollow, follow/unfollow returns is_following + followers_count, get_celebrity and list_celebrities include follow fields, /api/me/follows ordering most-recent-first + empty-state, per-user isolation, admin DELETE celebrity cleans up db.follows orphans verified via mongosh). Regression suite (test_starlight_backend.py) still green: 25/25. Frontend Playwright: /celebrities/cel_fa0f4bf8408c renders follow-button + followers-count; clicking toggles label Follow <-> Following and increments/decrements count; state persists across full reload; /profile following-section data-testid shows Aria Vance with avatar/name/Musician category when following and shows 'Browse the directory →' CTA when empty; /celebrities directory card shows '1 follower' and 'Following' label (rendered uppercase by CSS but source text is 'Following'). No critical issues.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_follows.py",
+    "/app/backend/tests/test_starlight_backend.py",
+    "/app/test_reports/pytest/pytest_follows.xml",
+    "/app/test_reports/pytest/pytest_starlight.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "list_celebrities issues N+1 count_documents calls (one per celeb) for followers_count — fine at current scale but should switch to a single $lookup or $group aggregation once the directory grows beyond a few dozen celebs.",
+    "No unique index on db.follows (user_id, celebrity_id). Idempotency currently relies on the upsert filter; under concurrent requests two parallel POST /follow could still both insert. Suggest db.follows.createIndex({user_id:1, celebrity_id:1}, {unique:true}).",
+    "follow_celebrity does a separate find_one to check celeb existence before the upsert; could be replaced by upserting only when the celeb exists via update_one with arrayFilters or by relying on a foreign-key style cleanup. Current code is clear though.",
+    "server.py is now ~547 lines, still under the 700-line threshold but follows/celebs/concerts/uploads could be split into routers in the next iteration."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_follows.py (new)"
+  ],
+  "success_rate": {"backend": "100% (14/14 follow, 25/25 regression — 39/39 total)", "frontend": "100% on tested follow flows"},
+  "test_credentials": "Admin Bearer/cookie token sess_test_1781810555498 (user_id admin_test_1781810555498) — from /app/memory/test_credentials.md. A fresh non-admin user (follow_test_<ts>) is seeded and cleaned up by the test fixture.",
+  "seed_data_creation": "Test fixtures clear admin user's follows in db.follows before/after each test. test_my_follows_returns_followed_in_recent_order creates and deletes TEST_Follow_A / TEST_Follow_B. test_delete_celebrity_cleans_up_follow_records creates+deletes TEST_Orphan. The admin user is left in a clean state (no follow rows) by the autouse cleanup fixture. After the Playwright run, the admin had unfollowed Aria via the UI, so directory/profile should show 0 followers in next iteration.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Backend follow tests: /app/backend/tests/test_follows.py. Run with: pytest /app/backend/tests/test_follows.py -v --junitxml=/app/test_reports/pytest/pytest_follows.xml. Frontend Playwright pattern: set context.add_cookies with name=session_token, value=sess_test_1781810555498, domain=profile-stars.preview.emergentagent.com, path=/, httpOnly=True, secure=True, sameSite=None BEFORE page.goto. Key selectors: data-testid=follow-button, followers-count, following-section, following-item-<celebrity_id>, directory-celebrity-card. NOTE: directory card uses CSS `uppercase` so playwright inner_text() returns 'FOLLOWING' even though source is 'Following' — use case-insensitive match. Cleanup: mongosh --eval \"use('test_database'); db.follows.deleteMany({user_id:'admin_test_1781810555498'});\" to reset admin follows.",
+  "rca of the issue": "N/A — no failing flows. Initial Playwright run reported an assertion failure on the directory 'Following' label but the label IS rendered (source text 'Following', CSS-uppercased to 'FOLLOWING'); the failure was a case-sensitivity bug in the test, not in the app. Confirmed in re-run."
+}

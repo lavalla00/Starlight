@@ -26,6 +26,13 @@ export const updateCelebrity = (id, payload) =>
 export const deleteCelebrity = (id) =>
   api.delete(`/celebrities/${id}`).then((r) => r.data);
 
+// Follows
+export const followCelebrity = (id) =>
+  api.post(`/celebrities/${id}/follow`).then((r) => r.data);
+export const unfollowCelebrity = (id) =>
+  api.delete(`/celebrities/${id}/follow`).then((r) => r.data);
+export const myFollows = () => api.get("/me/follows").then((r) => r.data);
+
 // Concerts
 export const addConcert = (celebId, payload) =>
   api.post(`/celebrities/${celebId}/concerts`, payload).then((r) => r.data);
