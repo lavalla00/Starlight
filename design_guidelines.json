@@ -1,0 +1,156 @@
+{
+  "theme": {
+    "archetype": "5 (Luxury)",
+    "mode": "dark",
+    "description": "An exclusive, editorial, VIP magazine aesthetic. It replaces the corporate sterility of LinkedIn with the cinematic depth of Vanity Fair or GQ. Features deep obsidian backgrounds, parchment-toned typography, and champagne gold accents.",
+    "colors": {
+      "background": "#0A0A0C",
+      "surface": "#141417",
+      "surface_elevated": "#1A1A1E",
+      "primary": "#D4AF37",
+      "primary_hover": "#F3E5AB",
+      "accent": "#722F37",
+      "text_primary": "#F5F5DC",
+      "text_secondary": "#A1A1AA",
+      "border": "#27272A",
+      "glass_surface": "rgba(255, 255, 255, 0.03)",
+      "glass_border": "rgba(255, 255, 255, 0.08)"
+    },
+    "typography": {
+      "heading_font": "Playfair Display",
+      "body_font": "Outfit",
+      "heading_styles": {
+        "h1": "text-4xl sm:text-5xl lg:text-6xl font-serif font-medium tracking-tight leading-none text-[#F5F5DC]",
+        "h2": "text-2xl sm:text-3xl lg:text-4xl font-serif font-medium tracking-tight text-[#F5F5DC]",
+        "h3": "text-xl sm:text-2xl font-serif font-normal text-[#F5F5DC]",
+        "h4": "text-lg sm:text-xl font-sans font-medium text-[#F5F5DC]"
+      },
+      "body_styles": {
+        "base": "text-base font-sans font-light leading-relaxed text-[#A1A1AA]",
+        "small": "text-sm font-sans font-light text-[#A1A1AA]",
+        "overline": "text-xs font-sans font-semibold tracking-[0.2em] uppercase text-[#D4AF37]"
+      }
+    },
+    "spacing_and_layout": {
+      "container_padding": "p-6 md:p-12 lg:p-16",
+      "section_gap": "gap-16 md:gap-24 lg:gap-32",
+      "border_radius": {
+        "base": "rounded-none",
+        "card": "rounded-md",
+        "avatar": "rounded-full"
+      }
+    },
+    "surfaces_and_effects": {
+      "glassmorphism": "backdrop-blur-2xl bg-white/5 border border-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.4)]",
+      "card_hover": "transition-all duration-300 hover:-translate-y-1 hover:border-[#D4AF37]/50 hover:shadow-[0_10px_40px_rgba(212,175,55,0.1)]",
+      "image_overlay": "bg-gradient-to-t from-[#0A0A0C] via-[#0A0A0C]/50 to-transparent"
+    }
+  },
+  "layouts": {
+    "landing_page": {
+      "hero": {
+        "style": "editorial_cover",
+        "description": "Full height (min-h-[80vh]) hero section with a cinematic background image overlaid with a gradient. Central, massive serif typography for the platform title.",
+        "components": ["Marquee (Concert Dates)", "Editorial Headlines"]
+      },
+      "moderator_feed": {
+        "style": "bento_grid",
+        "description": "Asymmetric bento grid for news and updates. Some cards are text-heavy, others focus on imagery. High contrast."
+      },
+      "concerts_strip": {
+        "style": "kinetic_marquee",
+        "description": "A slow-moving horizontal marquee displaying upcoming concert dates across all celebrities. Uses a serif font, separated by star icons."
+      }
+    },
+    "celebrity_profile": {
+      "structure": "linkedin_editorial_hybrid",
+      "header": {
+        "banner": "h-[30vh] md:h-[40vh] w-full object-cover relative",
+        "avatar_container": "relative -mt-16 md:-mt-24 px-6 md:px-12 flex items-end gap-6",
+        "avatar": "w-32 h-32 md:w-48 md:h-48 rounded-full border-4 border-[#0A0A0C] shadow-2xl object-cover"
+      },
+      "body": {
+        "grid": "grid grid-cols-1 lg:grid-cols-12 gap-8 px-6 md:px-12 py-8",
+        "main_column": "lg:col-span-8 space-y-12",
+        "sidebar": "lg:col-span-4 space-y-8"
+      },
+      "sections": [
+        "Biography (Large elegant serif drop cap)",
+        "Career Highlights (Timeline or clean list)",
+        "Discography / Filmography (Grid of cover arts)",
+        "Upcoming Concerts (Sleek list with date, location, and ticket CTA)"
+      ]
+    },
+    "directory_browse": {
+      "style": "masonry_or_bento",
+      "description": "A visual-first grid of celebrities. Cards feature a dark gradient overlay at the bottom with the celebrity's name in Playfair Display. Hover effects reveal a 'View Profile' gold button."
+    },
+    "admin_auth": {
+      "style": "minimal_glass",
+      "description": "Centered glassmorphism card on a dark cinematic background. Google Login button is styled elegantly with a dark surface and white text."
+    }
+  },
+  "components": {
+    "buttons": {
+      "primary": "bg-[#D4AF37] text-[#0A0A0C] font-medium px-6 py-3 rounded hover:bg-[#F3E5AB] transition-colors focus:ring-2 focus:ring-[#D4AF37] focus:ring-offset-2 focus:ring-offset-[#0A0A0C]",
+      "secondary": "bg-transparent border border-[#52525B] text-[#F5F5DC] px-6 py-3 rounded hover:border-[#D4AF37] hover:text-[#D4AF37] transition-all",
+      "ghost": "text-[#A1A1AA] hover:text-[#F5F5DC] transition-colors"
+    },
+    "cards": {
+      "base": "bg-[#141417] border border-[#27272A] rounded-md p-6 overflow-hidden relative",
+      "interactive": "bg-[#141417] border border-[#27272A] rounded-md p-6 cursor-pointer hover:-translate-y-1 hover:border-[#D4AF37]/40 transition-all duration-300"
+    },
+    "navigation": {
+      "header": "fixed top-0 w-full z-50 backdrop-blur-xl bg-[#0A0A0C]/80 border-b border-white/10 px-6 py-4 flex justify-between items-center",
+      "links": "text-sm font-sans font-medium text-[#A1A1AA] hover:text-[#D4AF37] transition-colors"
+    },
+    "inputs": {
+      "base": "bg-[#1A1A1E] border border-[#27272A] rounded px-4 py-3 text-[#F5F5DC] focus:outline-none focus:border-[#D4AF37] focus:ring-1 focus:ring-[#D4AF37] w-full"
+    }
+  },
+  "media": {
+    "images": {
+      "hero_backgrounds": [
+        {
+          "url": "https://images.unsplash.com/photo-1459749411175-04bf5292ceea?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MDV8MHwxfHNlYXJjaHwxfHxsaXZlJTIwY29uY2VydCUyMHBlcmZvcm1hbmNlfGVufDB8fHx8MTc4MTgwOTk3Nnww&ixlib=rb-4.1.0&q=85",
+          "category": "hero",
+          "description": "Live concert performance for landing page hero background"
+        },
+        {
+          "url": "https://images.unsplash.com/photo-1576514129883-2f1d47a65da6?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjV8MHwxfHNlYXJjaHwxfHxjaW5lbWF0aWMlMjBzdGFnZSUyMGxpZ2h0aW5nfGVufDB8fHx8MTc4MTgwOTk3Nnww&ixlib=rb-4.1.0&q=85",
+          "category": "banner_placeholder",
+          "description": "Empty stage with cinematic lighting for default celebrity banner"
+        }
+      ],
+      "celebrity_avatars": [
+        {
+          "url": "https://images.unsplash.com/photo-1527203561188-dae1bc1a417f?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2NDJ8MHwxfHNlYXJjaHwzfHxmYXNoaW9uJTIwcG9ydHJhaXR8ZW58MHx8fHwxNzgxODA5OTc2fDA&ixlib=rb-4.1.0&q=85",
+          "category": "avatar_placeholder",
+          "description": "Fashion portrait for celebrity avatar placeholder"
+        },
+        {
+          "url": "https://images.unsplash.com/photo-1529139574466-a303027c1d8b?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2NDJ8MHwxfHNlYXJjaHwxfHxmYXNoaW9uJTIwcG9ydHJhaXR8ZW58MHx8fHwxNzgxODA5OTc2fDA&ixlib=rb-4.1.0&q=85",
+          "category": "avatar_placeholder",
+          "description": "Woman with sunglasses fashion portrait for celebrity avatar placeholder"
+        }
+      ]
+    }
+  },
+  "testing_ids": {
+    "login_button": "data-testid=\"auth-google-login-button\"",
+    "admin_create_profile": "data-testid=\"admin-create-celebrity-button\"",
+    "profile_edit_button": "data-testid=\"profile-edit-button\"",
+    "celebrity_card": "data-testid=\"directory-celebrity-card\"",
+    "concert_date_item": "data-testid=\"concert-date-item\"",
+    "moderator_update_feed": "data-testid=\"moderator-update-feed\""
+  },
+  "instructions_to_main_agent": [
+    "Install required fonts: Playfair Display and Outfit via Google Fonts.",
+    "Install lucide-react for icons. Do NOT use default blue for anything.",
+    "Implement Shadcn UI but heavily customize the background and border classes to match the luxury dark theme variables.",
+    "The celebrity profile MUST have a structure similar to LinkedIn (Banner image, overlapping circular avatar on the left/center, name and headline underneath, bento-style sections below) but visually completely detached from LinkedIn's corporate feel.",
+    "Ensure the hero background images and banners utilize a strong gradient overlay (from bottom up: #0A0A0C to transparent) to ensure text legibility.",
+    "For the concerts strip on the landing page, implement a continuous horizontal marquee using 'react-fast-marquee' or pure CSS animations.",
+    "All form inputs and creation modals must use the custom #1A1A1E dark surface and #D4AF37 focus rings."
+  ]
+}
