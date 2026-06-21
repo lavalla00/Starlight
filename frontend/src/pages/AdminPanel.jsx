@@ -5,6 +5,7 @@ import {
   updateCelebrity,
   deleteCelebrity,
   addConcert,
+  updateConcert,
   deleteConcert,
   listUpdates,
   createUpdate,
@@ -244,23 +245,40 @@ function CelebrityForm({ initial, onClose, onSaved }) {
   );
 }
 
-function ConcertForm({ celeb, onClose, onSaved }) {
-  const [form, setForm] = useState({ date: "", venue: "", city: "", country: "", ticket_url: "" });
+function ConcertForm({ celeb, initial, onClose, onSaved }) {
+  const [form, setForm] = useState({
+    date: initial?.date || "",
+    venue: initial?.venue || "",
+    city: initial?.city || "",
+    country: initial?.country || "",
+    ticket_url: initial?.ticket_url || "",
+  });
   const submit = async () => {
     if (!form.date || !form.venue) {
       toast.error("Date and venue required");
       return;
     }
-    await addConcert(celeb.id, form);
-    toast.success("Concert added");
-    onSaved();
-    onClose();
+    try {
+      if (initial?.id) {
+        await updateConcert(celeb.id, initial.id, form);
+        toast.success("Concert updated");
+      } else {
+        await addConcert(celeb.id, form);
+        toast.success("Concert added");
+      }
+      onSaved();
+      onClose();
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || "Failed");
+    }
   };
   return (
     <div className="fixed inset-0 z-50 bg-[#0A0A0C]/90 backdrop-blur-sm flex items-center justify-center p-6" data-testid="concert-form-modal">
       <div className="bg-[#141417] border border-[#27272A] p-8 max-w-lg w-full">
-        <p className="overline mb-2">Concert</p>
-        <h3 className="font-serif text-2xl mb-6 text-[#F5F5DC]">Add date for {celeb.name}</h3>
+        <p className="overline mb-2">{initial ? "Edit" : "New"} Concert</p>
+        <h3 className="font-serif text-2xl mb-6 text-[#F5F5DC]">
+          {initial ? `Edit date for ${celeb.name}` : `Add date for ${celeb.name}`}
+        </h3>
         <div className="space-y-4">
           <input type="date" className="input-dark" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} data-testid="concert-date-input" />
           <input className="input-dark" placeholder="Venue" value={form.venue} onChange={(e) => setForm({ ...form, venue: e.target.value })} data-testid="concert-venue-input" />
@@ -271,7 +289,9 @@ function ConcertForm({ celeb, onClose, onSaved }) {
           <input className="input-dark" placeholder="Ticket URL (optional)" value={form.ticket_url} onChange={(e) => setForm({ ...form, ticket_url: e.target.value })} />
           <div className="flex justify-end gap-2 pt-4">
             <button onClick={onClose} className="btn-outline">Cancel</button>
-            <button onClick={submit} className="btn-gold" data-testid="concert-save-button">Add Concert</button>
+            <button onClick={submit} className="btn-gold" data-testid="concert-save-button">
+              {initial ? "Save Changes" : "Add Concert"}
+            </button>
           </div>
         </div>
       </div>
@@ -311,7 +331,7 @@ export default function AdminPanel() {
   const [updates, setUpdates] = useState([]);
   const [showCelebForm, setShowCelebForm] = useState(false);
   const [editCeleb, setEditCeleb] = useState(null);
-  const [concertCeleb, setConcertCeleb] = useState(null);
+  const [concertEditor, setConcertEditor] = useState(null); // {celeb, initial?}
   const [showUpdateForm, setShowUpdateForm] = useState(false);
 
   const load = () => {
@@ -358,7 +378,7 @@ export default function AdminPanel() {
                   <p className="text-[10px] text-[#52525B] mt-1">{(c.concerts || []).length} concert dates</p>
                 </div>
                 <div className="flex gap-2 shrink-0">
-                  <button className="btn-ghost" onClick={() => setConcertCeleb(c)} data-testid={`add-concert-btn-${c.id}`} title="Add concert">
+                  <button className="btn-ghost" onClick={() => setConcertEditor({ celeb: c })} data-testid={`add-concert-btn-${c.id}`} title="Add concert">
                     <Calendar className="w-4 h-4" />
                   </button>
                   <button className="btn-ghost" onClick={() => { setEditCeleb(c); setShowCelebForm(true); }} title="Edit">
@@ -390,20 +410,50 @@ export default function AdminPanel() {
         <h2 className="font-serif text-3xl mb-6">Concert Calendar</h2>
         <div className="space-y-4">
           {celebs.filter((c) => c.concerts?.length).map((c) => (
-            <div key={c.id} className="bg-[#141417] border border-[#27272A] p-5">
-              <h4 className="font-serif text-xl text-[#F5F5DC] mb-3">{c.name}</h4>
+            <div key={c.id} className="bg-[#141417] border border-[#27272A] p-5" data-testid={`admin-concert-celeb-${c.id}`}>
+              <div className="flex justify-between items-center mb-3">
+                <h4 className="font-serif text-xl text-[#F5F5DC]">{c.name}</h4>
+                <button
+                  className="btn-ghost inline-flex items-center gap-2 text-xs"
+                  onClick={() => setConcertEditor({ celeb: c })}
+                  data-testid={`add-concert-row-${c.id}`}
+                  title="Add concert"
+                >
+                  <Plus className="w-3 h-3" /> Add date
+                </button>
+              </div>
               <ul className="space-y-2">
                 {c.concerts.map((con) => (
-                  <li key={con.id} className="flex justify-between text-sm">
-                    <span className="text-[#A1A1AA]">{con.date} — {con.venue}, {con.city}, {con.country}</span>
-                    <button onClick={async () => { await deleteConcert(c.id, con.id); toast.success("Removed"); load(); }} className="text-[#52525B] hover:text-red-400">
-                      <Trash2 className="w-3 h-3" />
-                    </button>
+                  <li key={con.id} className="flex justify-between items-center text-sm gap-3" data-testid={`admin-concert-row-${con.id}`}>
+                    <span className="text-[#A1A1AA] truncate">{con.date} — {con.venue}, {con.city}, {con.country}</span>
+                    <div className="flex gap-1 shrink-0">
+                      <button
+                        onClick={() => setConcertEditor({ celeb: c, initial: con })}
+                        className="text-[#52525B] hover:text-[#D4AF37]"
+                        title="Edit concert"
+                        data-testid={`edit-concert-btn-${con.id}`}
+                      >
+                        <Edit3 className="w-3 h-3" />
+                      </button>
+                      <button
+                        onClick={async () => { await deleteConcert(c.id, con.id); toast.success("Removed"); load(); }}
+                        className="text-[#52525B] hover:text-red-400"
+                        title="Delete concert"
+                        data-testid={`delete-concert-btn-${con.id}`}
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>
             </div>
           ))}
+          {celebs.filter((c) => c.concerts?.length).length === 0 && (
+            <p className="text-sm text-[#52525B] italic border border-dashed border-[#27272A] p-8 text-center">
+              No concert dates scheduled yet. Use the calendar icon next to any celebrity above to add one.
+            </p>
+          )}
         </div>
       </section>
 
@@ -439,7 +489,14 @@ export default function AdminPanel() {
       </section>
 
       {showCelebForm && <CelebrityForm initial={editCeleb} onClose={() => setShowCelebForm(false)} onSaved={load} />}
-      {concertCeleb && <ConcertForm celeb={concertCeleb} onClose={() => setConcertCeleb(null)} onSaved={load} />}
+      {concertEditor && (
+        <ConcertForm
+          celeb={concertEditor.celeb}
+          initial={concertEditor.initial}
+          onClose={() => setConcertEditor(null)}
+          onSaved={load}
+        />
+      )}
       {showUpdateForm && <UpdateForm onClose={() => setShowUpdateForm(false)} onSaved={load} />}
     </div>
   );

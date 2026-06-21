@@ -45,6 +45,10 @@ export const listUpdates = () => api.get("/updates").then((r) => r.data);
 export const createUpdate = (payload) => api.post("/updates", payload).then((r) => r.data);
 export const deleteUpdate = (id) => api.delete(`/updates/${id}`).then((r) => r.data);
 
+// Concert PATCH
+export const updateConcert = (celebId, conId, payload) =>
+  api.patch(`/celebrities/${celebId}/concerts/${conId}`, payload).then((r) => r.data);
+
 // Meta
 export const listGenres = () => api.get("/genres").then((r) => r.data);
 

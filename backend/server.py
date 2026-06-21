@@ -429,27 +429,62 @@ async def genres():
 
 
 # ============= NEAR ME =============
+COUNTRY_GROUPS = [
+    {"us", "usa", "u.s.", "u.s.a.", "united states", "united states of america", "america", "american"},
+    {"uk", "gb", "u.k.", "united kingdom", "britain", "great britain", "british", "england", "english", "scotland", "scottish", "wales", "welsh", "northern ireland"},
+    {"canada", "ca", "canadian"},
+    {"france", "fr", "french"},
+    {"germany", "de", "german"},
+    {"spain", "es", "spanish"},
+    {"italy", "it", "italian"},
+    {"japan", "jp", "japanese"},
+    {"china", "cn", "chinese"},
+    {"india", "in", "indian"},
+    {"australia", "au", "australian"},
+    {"brazil", "br", "brazilian"},
+    {"mexico", "mx", "mexican"},
+    {"south korea", "korea", "kr", "korean"},
+    {"netherlands", "nl", "dutch", "holland"},
+    {"ireland", "ie", "irish"},
+    {"sweden", "se", "swedish"},
+    {"norway", "no", "norwegian"},
+]
+
+def _country_token(s: Optional[str]) -> Optional[str]:
+    s = (s or "").strip().lower()
+    if not s:
+        return None
+    for group in COUNTRY_GROUPS:
+        if s in group:
+            return sorted(group)[0]
+        for tok in group:
+            if tok and (tok in s or s in tok):
+                return sorted(group)[0]
+    return s
+
 @api_router.get("/me/nearby")
 async def celebrities_near_me(request: Request):
     user = await require_user(request)
     addr = (user.get("address") or {})
-    country = (addr.get("country") or "").strip().lower()
-    city = (addr.get("city") or "").strip().lower()
-    if not country and not city:
+    user_country_token = _country_token(addr.get("country"))
+    user_city = (addr.get("city") or "").strip().lower()
+    if not user_country_token and not user_city:
         return {"address": addr, "nationality_matches": [], "concert_matches": []}
 
     cursor = db.celebrities.find({}, {"_id": 0})
     nationality_matches = []
     concert_matches = []
     async for c in cursor:
-        nat = (c.get("nationality") or "").lower()
-        born = (c.get("born") or "").lower()
-        if country and (country in nat or country in born):
+        nat_token = _country_token(c.get("nationality"))
+        born_token = _country_token(c.get("born"))
+        if user_country_token and (nat_token == user_country_token or born_token == user_country_token):
             nationality_matches.append(c)
         for concert in (c.get("concerts") or []):
-            con_city = (concert.get("city") or "").lower()
-            con_country = (concert.get("country") or "").lower()
-            if (city and city == con_city) or (country and country == con_country):
+            con_city = (concert.get("city") or "").strip().lower()
+            con_country_token = _country_token(concert.get("country"))
+            city_match = bool(user_city and con_city and (user_city == con_city or user_city in con_city or con_city in user_city))
+            country_match = bool(user_country_token and con_country_token and user_country_token == con_country_token)
+            if city_match or country_match:
                 concert_matches.append({
                     "celebrity_id": c["id"],
                     "celebrity_name": c["name"],
@@ -505,6 +540,30 @@ async def add_concert(cid: str, payload: ConcertCreate, request: Request):
         raise HTTPException(404, "Celebrity not found")
     concert = {"id": f"con_{uuid.uuid4().hex[:10]}", **payload.model_dump()}
     await db.celebrities.update_one({"id": cid}, {"$push": {"concerts": concert}})
+    return concert
+
+class ConcertUpdate(BaseModel):
+    date: Optional[str] = None
+    venue: Optional[str] = None
+    city: Optional[str] = None
+    country: Optional[str] = None
+    ticket_url: Optional[str] = None
+
+@api_router.patch("/celebrities/{cid}/concerts/{con_id}")
+async def update_concert(cid: str, con_id: str, payload: ConcertUpdate, request: Request):
+    await require_admin(request)
+    updates = {k: v for k, v in payload.model_dump().items() if v is not None}
+    if not updates:
+        raise HTTPException(400, "No fields to update")
+    set_fields = {f"concerts.$.{k}": v for k, v in updates.items()}
+    result = await db.celebrities.update_one(
+        {"id": cid, "concerts.id": con_id},
+        {"$set": set_fields},
+    )
+    if result.matched_count == 0:
+        raise HTTPException(404, "Concert not found")
+    celeb = await db.celebrities.find_one({"id": cid}, {"_id": 0})
+    concert = next((c for c in celeb.get("concerts", []) if c["id"] == con_id), None)
     return concert
 
 @api_router.delete("/celebrities/{cid}/concerts/{con_id}")

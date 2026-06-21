@@ -93,7 +93,7 @@ export default function Landing() {
       </section>
 
       {/* NEAR YOU */}
-      {nearby && (nearby.concert_matches?.length > 0 || nearby.nationality_matches?.length > 0) && (
+      {nearby && (nearby.address?.country || nearby.address?.city) && (
         <section className="max-w-[1400px] mx-auto px-6 md:px-12 pt-20 md:pt-32" data-testid="near-you-section">
           <div className="flex items-end justify-between mb-8 flex-wrap gap-4">
             <div>
@@ -104,11 +104,14 @@ export default function Landing() {
                 Around <em className="text-[#D4AF37] not-italic">{nearby.address?.city || nearby.address?.country}</em>
               </h2>
             </div>
+            <Link to="/profile" className="text-xs text-[#52525B] hover:text-[#D4AF37] transition-colors">
+              Update location →
+            </Link>
           </div>
 
-          {nearby.concert_matches?.length > 0 && (
-            <div className="mb-10">
-              <p className="overline mb-4">Concerts in your area</p>
+          <div className="mb-10">
+            <p className="overline mb-4">Concerts in your area</p>
+            {nearby.concert_matches?.length > 0 ? (
               <ul className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {nearby.concert_matches.slice(0, 6).map((c) => (
                   <li key={`${c.celebrity_id}-${c.id}`} className="bg-[#141417] border border-[#27272A] p-5 hover:border-[#D4AF37]/40 transition-all" data-testid="near-concert-item">
@@ -125,12 +128,16 @@ export default function Landing() {
                   </li>
                 ))}
               </ul>
-            </div>
-          )}
+            ) : (
+              <div className="border border-dashed border-[#27272A] p-8 text-sm text-[#A1A1AA] italic">
+                No upcoming concerts in {nearby.address?.city || nearby.address?.country} yet.
+              </div>
+            )}
+          </div>
 
-          {nearby.nationality_matches?.length > 0 && (
-            <div>
-              <p className="overline mb-4">Artists from your country</p>
+          <div>
+            <p className="overline mb-4">Artists from your country</p>
+            {nearby.nationality_matches?.length > 0 ? (
               <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
                 {nearby.nationality_matches.slice(0, 6).map((c) => (
                   <Link key={c.id} to={`/celebrities/${c.id}`} className="group relative aspect-[3/4] overflow-hidden border border-[#27272A] hover:border-[#D4AF37]/60 transition-all" data-testid="near-artist-item">
@@ -142,8 +149,12 @@ export default function Landing() {
                   </Link>
                 ))}
               </div>
-            </div>
-          )}
+            ) : (
+              <div className="border border-dashed border-[#27272A] p-8 text-sm text-[#A1A1AA] italic">
+                No artists from {nearby.address?.country} on Starlight yet.
+              </div>
+            )}
+          </div>
         </section>
       )}
 
