@@ -33,16 +33,10 @@ export default function Compare() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
 
-  // Load all musician celebrities for the picker
+  // Load all celebrities for the picker
   useEffect(() => {
-    listCelebrities({ category: "Musician" }).then((d) => {
-      setAll(d);
-      // Default to first two if URL had none
-      if (initialIds.length === 0 && d.length >= 2) {
-        setSelectedIds([d[0].id, d[1].id]);
-      }
-    }).catch(() => {});
-  }, [initialIds]);
+    listCelebrities().then(setAll).catch(() => {});
+  }, []);
 
   // Fetch compare data whenever selection changes
   useEffect(() => {
