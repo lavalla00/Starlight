@@ -24,6 +24,7 @@ function CelebrityForm({ initial, onClose, onSaved }) {
     name: initial?.name || "",
     headline: initial?.headline || "",
     category: initial?.category || "Musician",
+    gender: initial?.gender || "",
     nationality: initial?.nationality || "",
     born: initial?.born || "",
     debut_year: initial?.debut_year || "",
@@ -126,6 +127,21 @@ function CelebrityForm({ initial, onClose, onSaved }) {
                 {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
               </select>
             </div>
+          </div>
+
+          <div>
+            <p className="overline mb-2">Gender</p>
+            <select
+              className="input-dark"
+              value={form.gender}
+              onChange={(e) => set("gender", e.target.value)}
+              data-testid="celeb-gender-select"
+            >
+              <option value="">Unspecified</option>
+              <option value="female">Female</option>
+              <option value="male">Male</option>
+              <option value="non-binary">Non-binary</option>
+            </select>
           </div>
 
           <div>

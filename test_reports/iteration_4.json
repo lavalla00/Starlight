@@ -1,0 +1,51 @@
+{
+  "summary": "Iteration 4 — gender filter (global), Directory dropdown, /genres hub + /genres/:slug detail, and Compare search input. Backend: 10/10 new tests pass (test_gender_filter.py) and 58/58 regression tests pass (test_starlight_backend.py, test_follows.py, test_starlight_v3.py). Frontend Playwright: 12/13 checks PASS. ONE BUG FOUND: R&B genre slug is generated as 'randb' instead of the spec-required 'r-and-b'. This affects the data-testid attribute (genre-card-randb instead of genre-card-r-and-b) and the URL (/genres/randb works, /genres/r-and-b shows the empty state).",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "component": "Genres slugify (R&B)",
+        "issue": "slugify('R&B') returns 'randb' instead of the spec-required 'r-and-b'. Root cause in /app/frontend/src/pages/Genres.jsx line 20: replace(/&/g, 'and') replaces & with the literal string 'and' WITHOUT surrounding separators, so 'r&b' -> 'randb' (no non-alphanumeric chars remain for the second replace to convert to hyphens). Fix: replace(/&/g, '-and-') OR replace(/&/g, ' and ') so the second .replace(/[^a-z0-9]+/g,'-') step inserts hyphens. The same buggy slug propagates everywhere — the genre card data-testid is 'genre-card-randb' and the route in App.js will only match /genres/randb. Effects: (a) data-testid='genre-card-r-and-b' specified in the review request does NOT exist, (b) /genres/r-and-b renders the 'No artists' empty state because no genre satisfies slugify(g)==='r-and-b', (c) /genres/randb works correctly (page title 'R&B', Jaxon Rook 70 and Aria Vance 60 ranked).",
+        "selector": "[data-testid='genre-card-r-and-b']",
+        "priority": "HIGH"
+      }
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_gender_filter.py",
+    "/app/test_reports/pytest/pytest_gender.xml",
+    "/app/backend/tests/test_starlight_backend.py",
+    "/app/backend/tests/test_starlight_v3.py",
+    "/app/backend/tests/test_follows.py"
+  ],
+  "action_items": [
+    "Fix slugify in /app/frontend/src/pages/Genres.jsx so that 'R&B' produces the slug 'r-and-b' (e.g. change replace(/&/g, 'and') to replace(/&/g, '-and-')). After the fix verify: (a) [data-testid='genre-card-r-and-b'] exists on /genres, (b) /genres/r-and-b shows the R&B detail page (not the empty-state). The fix needs to be applied only in the slugify function; GenreDetail.jsx already imports slugify from Genres.jsx so both sides stay consistent.",
+    "(Carried over from iter 3) /compare chip removal does NOT sync the ids back to the URL query string (state -> URL sync missing; URL -> state sync works). Minor."
+  ],
+  "critical_code_review_comments": [
+    "slugify is defined and exported from /app/frontend/src/pages/Genres.jsx — odd location for a utility. Consider moving to /app/frontend/src/lib (e.g. lib/slug.js) so it is not tied to a page module.",
+    "Genres.jsx and GenreDetail.jsx both fetch the full celebrity list on every gender-filter change. The list is small now but consider caching via React Query / SWR or a shared context to avoid duplicate /api/celebrities calls when navigating between /genres and /genres/:slug.",
+    "GenderToggle uses role='radiogroup' with role='radio' buttons (good a11y) but the click target is a <button> with role='radio'; native radios would announce the group label more reliably. Acceptable but worth noting.",
+    "applyGenderFilter (in GenderFilterContext.jsx) silently drops items without a gender field when filter != 'all'. Intentional, but it means any celeb seeded without an explicit gender becomes invisible under Women/Men — document this behavior or default new celebs to gender='' which currently means hidden.",
+    "Layout.jsx renders GenderToggle only when there is a logged-in user. Acceptable since the rest of the app is auth-gated, but the toggle is meaningful even on /login if a public landing page is ever introduced.",
+    "Backend list_celebrities accepts gender via lowercased lookup (male/female/non-binary). Aligned with the seeded values, but ensure the admin form forces lowercase on save so a typo like 'Female' doesn't break filtering."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_gender_filter.py (new)"
+  ],
+  "success_rate": {
+    "backend": "100% (10/10 new + 58/58 regression = 68/68)",
+    "frontend": "~92% (12/13 Playwright checks pass; R&B slug bug is the only failure)"
+  },
+  "test_credentials": "Admin: cookie session_token=sess_test_1781810555498 (admin_test_1781810555498). Seeded celebs: cel_fa0f4bf8408c=Aria Vance (gender=female, Pop=85, R&B=60), cel_8078305c3e18=Jaxon Rook (gender=male, Hip-Hop=95, R&B=70).",
+  "seed_data_creation": "test_gender_filter.py::TestGenderOnCreateUpdate creates a TEST_GenderCeleb celebrity, patches gender, then deletes it in test_cleanup. No leftover test data.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: pytest /app/backend/tests/test_gender_filter.py -v --junitxml=/app/test_reports/pytest/pytest_gender.xml (10 tests). Regression unchanged: pytest /app/backend/tests/test_starlight_backend.py /app/backend/tests/test_follows.py /app/backend/tests/test_starlight_v3.py (58 tests). Frontend testids verified live: gender-toggle (radiogroup), gender-toggle-{all|female|male}, nav-directory (shadcn DropdownMenu trigger — click() not hover()), nav-directory-all, nav-directory-genres, genres-page, genre-card-{pop,rock,hip-hop,country,jazz,electronic,classical} AND the BUGGED genre-card-randb (should be genre-card-r-and-b), genre-detail-page, genre-ranking, compare-search-input, compare-search-results, compare-search-result-<cid>, compare-pick-<cid>, compare-remove-<cid>. localStorage key: 'starlight.genderFilter' with values 'all'|'female'|'male'. The shadcn dropdown trigger MUST be clicked (not hovered) to open the menu items. Toggle uses gold (#D4AF37) for active segment; non-active are slate (#A1A1AA). After this iteration the admin user's filter state is reset to 'all'.",
+  "rca of the issue": "Bug: R&B genre slug. Repro: 1) Visit /genres -> inspect [data-testid^='genre-card-'] -> see 'genre-card-randb' (no 'genre-card-r-and-b'). 2) Visit /genres/r-and-b -> 'No artists' empty state. 3) Visit /genres/randb -> R&B page renders correctly with Jaxon (70) and Aria (60). RCA: slugify in /app/frontend/src/pages/Genres.jsx line 20 chains .replace(/&/g, 'and') then .replace(/[^a-z0-9]+/g, '-'). The first replace makes 'r&b' -> 'randb' (no hyphens), and the second replace finds no non-alphanumeric characters to convert. Fix: change the first replace to .replace(/&/g, '-and-') so the second replace then collapses leading/trailing hyphens to produce 'r-and-b' (the trailing .replace(/^-|-$/g,'') strips any edge hyphens). One-line fix; GenreDetail.jsx imports slugify from Genres.jsx so both sides stay consistent automatically."
+}

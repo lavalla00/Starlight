@@ -2,12 +2,14 @@ import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { uploadFile, updateMe, myFollows } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
+import { useGenderFilter, applyGenderFilter } from "@/contexts/GenderFilterContext";
 import AuthImage from "@/components/AuthImage";
 import { Camera, Save, Heart, MapPin } from "lucide-react";
 import { toast } from "sonner";
 
 export default function UserProfile() {
   const { user, refresh } = useAuth();
+  const { filter: gender } = useGenderFilter();
   const [headline, setHeadline] = useState(user?.headline || "");
   const [bio, setBio] = useState(user?.bio || "");
   const [city, setCity] = useState(user?.address?.city || "");
@@ -19,6 +21,8 @@ export default function UserProfile() {
   useEffect(() => {
     myFollows().then(setFollows).catch(() => {});
   }, []);
+
+  const visibleFollows = applyGenderFilter(follows, gender);
 
   if (!user) return null;
 
@@ -141,19 +145,25 @@ export default function UserProfile() {
               <p className="overline mb-3 flex items-center gap-2">
                 <Heart className="w-3 h-3 text-[#D4AF37]" /> Following
                 <span className="text-[#52525B] font-normal tracking-normal normal-case">
-                  · {follows.length}
+                  · {visibleFollows.length}
                 </span>
               </p>
-              {follows.length === 0 ? (
+              {visibleFollows.length === 0 ? (
                 <p className="text-sm text-[#A1A1AA] font-light">
-                  You&apos;re not following anyone yet.{" "}
-                  <Link to="/celebrities" className="text-[#D4AF37] hover:underline">
-                    Browse the directory →
-                  </Link>
+                  {follows.length === 0 ? (
+                    <>
+                      You&apos;re not following anyone yet.{" "}
+                      <Link to="/celebrities" className="text-[#D4AF37] hover:underline">
+                        Browse the directory →
+                      </Link>
+                    </>
+                  ) : (
+                    <>No followed artists match the current gender filter.</>
+                  )}
                 </p>
               ) : (
                 <ul className="space-y-3">
-                  {follows.map((c) => (
+                  {visibleFollows.map((c) => (
                     <li key={c.id}>
                       <Link
                         to={`/celebrities/${c.id}`}

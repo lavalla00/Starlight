@@ -1,18 +1,29 @@
 import React from "react";
-import { Link, NavLink, useNavigate } from "react-router-dom";
+import { Link, NavLink, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import AuthImage from "@/components/AuthImage";
 import AddressGate from "@/components/AddressGate";
-import { LogOut, Star } from "lucide-react";
+import GenderToggle from "@/components/GenderToggle";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from "@/components/ui/dropdown-menu";
+import { LogOut, Star, ChevronDown, BookOpen, Music } from "lucide-react";
 
 export default function Layout({ children }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const linkCls = ({ isActive }) =>
     `text-sm tracking-wide transition-colors ${
       isActive ? "text-[#D4AF37]" : "text-[#A1A1AA] hover:text-[#F5F5DC]"
     }`;
+
+  const directoryActive =
+    location.pathname.startsWith("/celebrities") || location.pathname.startsWith("/genres");
 
   return (
     <div className="min-h-screen flex flex-col" data-testid="app-layout">
@@ -20,7 +31,7 @@ export default function Layout({ children }) {
         className="fixed top-0 w-full z-50 backdrop-blur-xl bg-[#0A0A0C]/85 border-b border-white/5"
         data-testid="main-header"
       >
-        <div className="max-w-[1400px] mx-auto px-6 md:px-10 py-4 flex items-center justify-between">
+        <div className="max-w-[1400px] mx-auto px-6 md:px-10 py-4 flex items-center justify-between gap-4">
           <Link to="/" className="flex items-center gap-3 group" data-testid="logo-link">
             <Star className="w-5 h-5 text-[#D4AF37]" />
             <span className="font-serif text-xl tracking-wide text-[#F5F5DC] group-hover:text-[#D4AF37] transition-colors">
@@ -31,9 +42,46 @@ export default function Layout({ children }) {
             <NavLink to="/" end className={linkCls} data-testid="nav-home">
               Home
             </NavLink>
-            <NavLink to="/celebrities" className={linkCls} data-testid="nav-directory">
-              Directory
-            </NavLink>
+
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  className={`inline-flex items-center gap-1 text-sm tracking-wide transition-colors focus:outline-none ${
+                    directoryActive ? "text-[#D4AF37]" : "text-[#A1A1AA] hover:text-[#F5F5DC]"
+                  }`}
+                  data-testid="nav-directory"
+                >
+                  Directory <ChevronDown className="w-3 h-3" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="start"
+                className="bg-[#141417] border border-[#27272A] text-[#F5F5DC] min-w-[180px]"
+              >
+                <DropdownMenuItem asChild>
+                  <Link
+                    to="/celebrities"
+                    className="cursor-pointer flex items-center gap-2"
+                    data-testid="nav-directory-all"
+                  >
+                    <BookOpen className="w-3 h-3 text-[#D4AF37]" />
+                    All Profiles
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link
+                    to="/genres"
+                    className="cursor-pointer flex items-center gap-2"
+                    data-testid="nav-directory-genres"
+                  >
+                    <Music className="w-3 h-3 text-[#D4AF37]" />
+                    By Genre
+                  </Link>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+
             <NavLink to="/compare" className={linkCls} data-testid="nav-compare">
               Compare
             </NavLink>
@@ -46,7 +94,8 @@ export default function Layout({ children }) {
               </NavLink>
             )}
           </nav>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 md:gap-4">
+            {user ? <GenderToggle /> : null}
             {user ? (
               <>
                 <div className="flex items-center gap-3">

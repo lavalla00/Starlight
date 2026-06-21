@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { listUpdates, allConcerts, listCelebrities, nearbyForMe } from "@/lib/api";
+import { useGenderFilter, applyGenderFilter } from "@/contexts/GenderFilterContext";
 import { Calendar, MapPin, ArrowUpRight, Ticket } from "lucide-react";
 import AuthImage from "@/components/AuthImage";
 
@@ -19,15 +20,42 @@ export default function Landing() {
   const [concerts, setConcerts] = useState([]);
   const [celebs, setCelebs] = useState([]);
   const [nearby, setNearby] = useState(null);
+  const { filter: gender } = useGenderFilter();
 
   useEffect(() => {
     listUpdates().then(setUpdates).catch(() => {});
     allConcerts().then(setConcerts).catch(() => {});
-    listCelebrities().then((d) => setCelebs(d.slice(0, 6))).catch(() => {});
     nearbyForMe().then(setNearby).catch(() => {});
   }, []);
 
-  const upcoming = concerts.filter((c) => new Date(c.date) >= new Date(Date.now() - 86400000)).slice(0, 20);
+  useEffect(() => {
+    const params = gender === "all" ? {} : { gender };
+    listCelebrities(params).then((d) => setCelebs(d.slice(0, 6))).catch(() => {});
+  }, [gender]);
+
+  // Build a set of celebrity ids matching the gender filter so we can filter
+  // concerts/nearby items (which are denormalised on the server).
+  const [allCelebsLookup, setAllCelebsLookup] = useState({});
+  useEffect(() => {
+    listCelebrities().then((all) => {
+      const m = {};
+      for (const c of all) m[c.id] = c;
+      setAllCelebsLookup(m);
+    }).catch(() => {});
+  }, []);
+
+  const passesGender = (celebId) => {
+    if (gender === "all") return true;
+    const c = allCelebsLookup[celebId];
+    if (!c) return false;
+    return (c.gender || "").toLowerCase() === gender;
+  };
+
+  const filteredConcerts = concerts.filter((c) => passesGender(c.celebrity_id));
+  const filteredNearbyConcerts = (nearby?.concert_matches || []).filter((c) => passesGender(c.celebrity_id));
+  const filteredNearbyArtists = applyGenderFilter(nearby?.nationality_matches || [], gender);
+
+  const upcoming = filteredConcerts.filter((c) => new Date(c.date) >= new Date(Date.now() - 86400000)).slice(0, 20);
   const marqueeItems = upcoming.length ? [...upcoming, ...upcoming] : [];
 
   return (
@@ -111,9 +139,9 @@ export default function Landing() {
 
           <div className="mb-10">
             <p className="overline mb-4">Concerts in your area</p>
-            {nearby.concert_matches?.length > 0 ? (
+            {filteredNearbyConcerts.length > 0 ? (
               <ul className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {nearby.concert_matches.slice(0, 6).map((c) => (
+                {filteredNearbyConcerts.slice(0, 6).map((c) => (
                   <li key={`${c.celebrity_id}-${c.id}`} className="bg-[#141417] border border-[#27272A] p-5 hover:border-[#D4AF37]/40 transition-all" data-testid="near-concert-item">
                     <Link to={`/celebrities/${c.celebrity_id}`} className="flex items-center gap-4">
                       <div className="text-center shrink-0 border-r border-[#27272A] pr-4">
@@ -137,9 +165,9 @@ export default function Landing() {
 
           <div>
             <p className="overline mb-4">Artists from your country</p>
-            {nearby.nationality_matches?.length > 0 ? (
+            {filteredNearbyArtists.length > 0 ? (
               <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
-                {nearby.nationality_matches.slice(0, 6).map((c) => (
+                {filteredNearbyArtists.slice(0, 6).map((c) => (
                   <Link key={c.id} to={`/celebrities/${c.id}`} className="group relative aspect-[3/4] overflow-hidden border border-[#27272A] hover:border-[#D4AF37]/60 transition-all" data-testid="near-artist-item">
                     <AuthImage path={c.avatar_path} fallback="https://images.unsplash.com/photo-1529139574466-a303027c1d8b?w=400&h=600&fit=crop" alt={c.name} className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" />
                     <div className="absolute inset-0 bg-gradient-to-t from-[#0A0A0C] via-[#0A0A0C]/30 to-transparent" />

@@ -10,7 +10,8 @@ import {
   Legend,
 } from "recharts";
 import { listCelebrities, compareCelebrities } from "@/lib/api";
-import { X, Plus, BarChart3 } from "lucide-react";
+import { useGenderFilter, applyGenderFilter } from "@/contexts/GenderFilterContext";
+import { X, Plus, BarChart3, Search } from "lucide-react";
 import { toast } from "sonner";
 
 // Distinct palette (no purple/violet AI slop) — gold, magenta, cyan, burnt-orange
@@ -32,6 +33,8 @@ export default function Compare() {
   const [selectedIds, setSelectedIds] = useState(initialIds);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [searchQ, setSearchQ] = useState("");
+  const { filter: gender } = useGenderFilter();
 
   // Load all celebrities for the picker
   useEffect(() => {
@@ -65,7 +68,16 @@ export default function Compare() {
 
   const removeCeleb = (id) => setSelectedIds(selectedIds.filter((x) => x !== id));
 
-  const availableForAdd = all.filter((c) => !selectedIds.includes(c.id));
+  const availableForAdd = useMemo(() => {
+    const base = applyGenderFilter(all, gender).filter((c) => !selectedIds.includes(c.id));
+    const q = searchQ.trim().toLowerCase();
+    if (!q) return base;
+    return base.filter((c) =>
+      c.name.toLowerCase().includes(q) ||
+      (c.category || "").toLowerCase().includes(q) ||
+      (c.headline || "").toLowerCase().includes(q)
+    );
+  }, [all, gender, selectedIds, searchQ]);
   const celebsForRender = data?.celebrities || [];
   const genres = data?.genres || [];
   const chart = data?.chart || [];
@@ -116,22 +128,44 @@ export default function Compare() {
           );
         })}
         {selectedIds.length < 4 && (
-          <label className="bg-[#141417] border border-dashed border-[#27272A] hover:border-[#D4AF37] p-4 flex items-center gap-2 cursor-pointer transition-colors">
-            <Plus className="w-4 h-4 text-[#D4AF37]" />
-            <select
-              className="bg-transparent text-sm text-[#A1A1AA] focus:outline-none flex-1 cursor-pointer"
-              value=""
-              onChange={(e) => addCeleb(e.target.value)}
-              data-testid="compare-add-select"
-            >
-              <option value="">Add artist…</option>
-              {availableForAdd.map((c) => (
-                <option key={c.id} value={c.id} className="bg-[#141417]">
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="bg-[#141417] border border-dashed border-[#27272A] hover:border-[#D4AF37]/60 transition-colors flex flex-col">
+            <div className="relative flex items-center border-b border-[#27272A]">
+              <Search className="absolute left-3 w-3.5 h-3.5 text-[#52525B]" />
+              <input
+                type="text"
+                value={searchQ}
+                onChange={(e) => setSearchQ(e.target.value)}
+                placeholder={`Search artists${gender !== "all" ? ` (${gender})` : ""}…`}
+                className="bg-transparent text-sm text-[#F5F5DC] pl-9 pr-3 py-3 w-full focus:outline-none placeholder:text-[#52525B]"
+                data-testid="compare-search-input"
+              />
+            </div>
+            <ul className="max-h-40 overflow-y-auto" data-testid="compare-search-results">
+              {availableForAdd.length === 0 ? (
+                <li className="p-3 text-xs text-[#52525B] italic">
+                  {searchQ ? "No artists match your search." : "No more artists to add."}
+                </li>
+              ) : (
+                availableForAdd.slice(0, 25).map((c) => (
+                  <li key={c.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        addCeleb(c.id);
+                        setSearchQ("");
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2 text-left text-sm text-[#A1A1AA] hover:bg-[#1A1A1E] hover:text-[#F5F5DC] transition-colors"
+                      data-testid={`compare-search-result-${c.id}`}
+                    >
+                      <Plus className="w-3 h-3 text-[#D4AF37] shrink-0" />
+                      <span className="font-serif text-[#F5F5DC] truncate">{c.name}</span>
+                      <span className="text-[10px] text-[#52525B] ml-auto truncate">{c.category}</span>
+                    </button>
+                  </li>
+                ))
+              )}
+            </ul>
+          </div>
         )}
       </div>
 

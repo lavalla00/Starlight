@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { listCelebrities } from "@/lib/api";
+import { useGenderFilter } from "@/contexts/GenderFilterContext";
 import { Search } from "lucide-react";
 import AuthImage from "@/components/AuthImage";
 
@@ -10,15 +11,17 @@ export default function Directory() {
   const [items, setItems] = useState([]);
   const [q, setQ] = useState("");
   const [category, setCategory] = useState("All");
+  const { filter: gender } = useGenderFilter();
 
   const load = () => {
     const params = {};
     if (q) params.q = q;
     if (category !== "All") params.category = category;
+    if (gender !== "all") params.gender = gender;
     listCelebrities(params).then(setItems).catch(() => {});
   };
 
-  useEffect(load, [q, category]);
+  useEffect(load, [q, category, gender]);
 
   return (
     <div className="max-w-[1400px] mx-auto px-6 md:px-12 py-12" data-testid="directory-page">

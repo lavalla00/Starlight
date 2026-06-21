@@ -300,6 +300,7 @@ class CelebrityCreate(BaseModel):
     works: Optional[List[dict]] = []
     career: Optional[List[dict]] = []
     genres: Optional[dict] = {}  # {"Pop": 80, "Rock": 30, ...} values 0..100
+    gender: Optional[str] = ""    # "male" | "female" | "non-binary" | "" (unspecified)
 
 class CelebrityUpdate(BaseModel):
     name: Optional[str] = None
@@ -315,15 +316,23 @@ class CelebrityUpdate(BaseModel):
     works: Optional[List[dict]] = None
     career: Optional[List[dict]] = None
     genres: Optional[dict] = None
+    gender: Optional[str] = None
 
 @api_router.get("/celebrities")
-async def list_celebrities(request: Request, q: Optional[str] = None, category: Optional[str] = None):
+async def list_celebrities(
+    request: Request,
+    q: Optional[str] = None,
+    category: Optional[str] = None,
+    gender: Optional[str] = None,
+):
     user = await require_user(request)
     query = {}
     if q:
         query["name"] = {"$regex": q, "$options": "i"}
     if category:
         query["category"] = category
+    if gender and gender.lower() in ("male", "female", "non-binary"):
+        query["gender"] = gender.lower()
     cursor = db.celebrities.find(query, {"_id": 0}).sort("created_at", -1)
     items = await cursor.to_list(500)
     my_follows = {

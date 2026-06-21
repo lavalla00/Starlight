@@ -2,6 +2,7 @@ import React from "react";
 import "@/App.css";
 import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
+import { GenderFilterProvider } from "@/contexts/GenderFilterContext";
 import { Toaster } from "sonner";
 
 import Layout from "@/components/Layout";
@@ -14,6 +15,8 @@ import CelebrityProfile from "@/pages/CelebrityProfile";
 import UserProfile from "@/pages/UserProfile";
 import AdminPanel from "@/pages/AdminPanel";
 import Compare from "@/pages/Compare";
+import Genres from "@/pages/Genres";
+import GenreDetail from "@/pages/GenreDetail";
 
 function AppRouter() {
   const location = useLocation();
@@ -65,6 +68,26 @@ function AppRouter() {
         }
       />
       <Route
+        path="/genres"
+        element={
+          <ProtectedRoute>
+            <Layout>
+              <Genres />
+            </Layout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/genres/:slug"
+        element={
+          <ProtectedRoute>
+            <Layout>
+              <GenreDetail />
+            </Layout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
         path="/profile"
         element={
           <ProtectedRoute>
@@ -93,15 +116,17 @@ function App() {
     <div className="App">
       <BrowserRouter>
         <AuthProvider>
-          <AppRouter />
-          <Toaster theme="dark" position="bottom-right" toastOptions={{
-            style: {
-              background: "#141417",
-              border: "1px solid #27272A",
-              color: "#F5F5DC",
-              fontFamily: "Outfit, sans-serif",
-            }
-          }} />
+          <GenderFilterProvider>
+            <AppRouter />
+            <Toaster theme="dark" position="bottom-right" toastOptions={{
+              style: {
+                background: "#141417",
+                border: "1px solid #27272A",
+                color: "#F5F5DC",
+                fontFamily: "Outfit, sans-serif",
+              }
+            }} />
+          </GenderFilterProvider>
         </AuthProvider>
       </BrowserRouter>
     </div>
