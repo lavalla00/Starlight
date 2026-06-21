@@ -1,0 +1,48 @@
+{
+  "summary": "End-to-end validation of v3 features: user.address, /api/me/nearby, /api/genres, /api/compare, celebrity genres, marquee 'On Tour' label fix, AddressGate modal, Near You section, /compare page (table + recharts radar), Admin celeb-genres-section. Backend: 19/19 new pytest cases pass + 39/39 regression (test_starlight_backend.py 25/25 and test_follows.py 14/14). Frontend Playwright validated all required data-testids and flows. One minor issue found: /compare query string does not update when a chip is removed (state -> URL sync missing, but URL -> state sync works fine).",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {
+        "flow": "/compare chip removal",
+        "issue": "Removing an artist chip (clicking the X) updates the UI correctly — the table/radar disappear when only 1 artist remains — but the browser URL ?ids=... query string is NOT updated to reflect the new selection. Initial URL -> state sync works (visiting /compare?ids=a,b correctly seeds selection). Only state -> URL sync is missing. Suggest a useEffect that calls setSearchParams whenever the picked array changes.",
+        "affected_selectors": ["[data-testid='compare-remove-<cid>']"]
+      }
+    ],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_starlight_v3.py",
+    "/app/test_reports/pytest/pytest_v3.xml",
+    "/app/backend/tests/test_starlight_backend.py",
+    "/app/backend/tests/test_follows.py"
+  ],
+  "action_items": [
+    "(Minor) On /compare, sync the picked array back into the URL query string on every change so deep-linked URLs reflect chip add/remove (currently only initial URL->state sync exists)."
+  ],
+  "critical_code_review_comments": [
+    "GET /api/genres has no auth dependency while every other endpoint does. Harmless (just a static list) but inconsistent with the rest of the API surface — either gate it behind require_user or make it a public meta endpoint by design.",
+    "PATCH /api/users/me 'address' branch overwrites the entire address sub-document (sets blanks for any field not provided). Acceptable for the current AddressGate UX (which always sends all three fields), but if a future caller only sends {country:'US'} the city/region get wiped. Consider deep-merging with the existing address instead.",
+    "/api/me/nearby does a full collection scan (db.celebrities.find({})) and an in-memory match — fine at current scale but should switch to indexed queries on celebrities.nationality / celebrities.concerts.city once the directory grows.",
+    "/api/compare returns the full celebrity documents in 'celebrities' (works, biography, concerts, etc.) — the compare page only needs id/name/headline/category/avatar_path/genres. Trim the projection to reduce payload size.",
+    "AddressGate inputs and Profile address inputs (city/region/country) do not have data-testid attributes — placeholder-based selection works but adding testids (e.g. address-gate-city, profile-address-country) would harden future regression tests.",
+    "Frontend genre comparison table relies on CSS text-transform: uppercase for column headers; the actual DOM text is 'Pop','Rock', etc. Tests that grep page text for 'Pop' will see 'POP'. Not a bug, just a testing gotcha — already documented in context_for_next_testing_agent."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_starlight_v3.py (new)"
+  ],
+  "success_rate": {
+    "backend": "100% (19/19 new + 39/39 regression = 58/58)",
+    "frontend": "~95% (all required testids and flows working; one minor URL-sync issue on /compare)"
+  },
+  "test_credentials": "Admin: Bearer sess_test_1781810555498 (admin_test_1781810555498, address London/England/UK). Addressless non-admin seeded ad-hoc as user_id=noaddr_ui_1782000136727 / token sess_noaddr_ui_1782000136727 — cleaned up after the run.",
+  "seed_data_creation": "test_starlight_v3.py fixture 'addressless_user' creates and cleans up a non-admin user without address. test_create_and_patch_genres creates and deletes TEST_GenreCeleb. Playwright addressless user was created via mongosh and deleted after run. Admin user's address was restored to London/England/UK after test_patch_address_persists.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run backend tests with: pytest /app/backend/tests/test_starlight_v3.py -v --junitxml=/app/test_reports/pytest/pytest_v3.xml. Regression: pytest /app/backend/tests/test_starlight_backend.py /app/backend/tests/test_follows.py. Frontend testids on Compare page are: compare-page, compare-selectors, compare-pick-<cid>, compare-remove-<cid>, compare-add-select, compare-table, compare-radar (NOT 'compare-chip-*'). Genre column header text is uppercased by CSS so DOM text is 'POP' not 'Pop'. AddressGate (data-testid=address-gate) inputs are matched by placeholder (City / State / Region / Country). Profile address inputs (in data-testid=profile-address-section) are also placeholder-based and prefilled. Admin celebrity form genre inputs use celeb-genre-<Genre> testids for all 8 genres including R&B and Hip-Hop (use the literal & and -). Seeded celebrities with genre data: cel_fa0f4bf8408c (Aria Vance, Pop-heavy: Pop 85) and cel_8078305c3e18 (Jaxon Rook, Hip-Hop-heavy: Hip-Hop 95).",
+  "rca of the issue": "N/A — no failing flows. The one minor finding (chip remove not updating URL on /compare) is a missing state->URL sync useEffect in /app/frontend/src/pages/Compare.jsx; the initial URL->state sync is implemented, so the bug is asymmetric. Repro: visit /compare?ids=cel_fa0f4bf8408c,cel_8078305c3e18 -> click [data-testid='compare-remove-cel_8078305c3e18'] -> table/radar disappear (correct) but window.location.search still contains both ids (incorrect)."
+}

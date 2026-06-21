@@ -45,6 +45,14 @@ export const listUpdates = () => api.get("/updates").then((r) => r.data);
 export const createUpdate = (payload) => api.post("/updates", payload).then((r) => r.data);
 export const deleteUpdate = (id) => api.delete(`/updates/${id}`).then((r) => r.data);
 
+// Meta
+export const listGenres = () => api.get("/genres").then((r) => r.data);
+
+// Nearby + Compare
+export const nearbyForMe = () => api.get("/me/nearby").then((r) => r.data);
+export const compareCelebrities = (ids) =>
+  api.get("/compare", { params: { ids: ids.join(",") } }).then((r) => r.data);
+
 // Upload
 export const uploadFile = async (file) => {
   const form = new FormData();

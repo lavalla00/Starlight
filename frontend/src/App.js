@@ -13,6 +13,7 @@ import Directory from "@/pages/Directory";
 import CelebrityProfile from "@/pages/CelebrityProfile";
 import UserProfile from "@/pages/UserProfile";
 import AdminPanel from "@/pages/AdminPanel";
+import Compare from "@/pages/Compare";
 
 function AppRouter() {
   const location = useLocation();
@@ -49,6 +50,16 @@ function AppRouter() {
           <ProtectedRoute>
             <Layout>
               <CelebrityProfile />
+            </Layout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/compare"
+        element={
+          <ProtectedRoute>
+            <Layout>
+              <Compare />
             </Layout>
           </ProtectedRoute>
         }

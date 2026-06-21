@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { listUpdates, allConcerts, listCelebrities } from "@/lib/api";
+import { listUpdates, allConcerts, listCelebrities, nearbyForMe } from "@/lib/api";
 import { Calendar, MapPin, ArrowUpRight, Ticket } from "lucide-react";
 import AuthImage from "@/components/AuthImage";
 
@@ -18,11 +18,13 @@ export default function Landing() {
   const [updates, setUpdates] = useState([]);
   const [concerts, setConcerts] = useState([]);
   const [celebs, setCelebs] = useState([]);
+  const [nearby, setNearby] = useState(null);
 
   useEffect(() => {
     listUpdates().then(setUpdates).catch(() => {});
     allConcerts().then(setConcerts).catch(() => {});
     listCelebrities().then((d) => setCelebs(d.slice(0, 6))).catch(() => {});
+    nearbyForMe().then(setNearby).catch(() => {});
   }, []);
 
   const upcoming = concerts.filter((c) => new Date(c.date) >= new Date(Date.now() - 86400000)).slice(0, 20);
@@ -60,31 +62,90 @@ export default function Landing() {
       </section>
 
       {/* CONCERT MARQUEE */}
-      <section className="border-y border-[#27272A] py-6 overflow-hidden bg-[#141417]" data-testid="concert-marquee">
-        <div className="flex items-center gap-8">
-          <p className="overline pl-6 md:pl-12 shrink-0">On Tour</p>
-          {marqueeItems.length > 0 ? (
-            <div className="flex animate-marquee whitespace-nowrap gap-12">
-              {marqueeItems.map((c, i) => (
-                <Link
-                  key={`${c.id}-${i}`}
-                  to={`/celebrities/${c.celebrity_id}`}
-                  className="flex items-center gap-3 hover:text-[#D4AF37] transition-colors"
-                  data-testid={`concert-marquee-item-${i}`}
-                >
-                  <span className="font-serif italic text-lg text-[#F5F5DC]">{c.celebrity_name}</span>
-                  <span className="text-[#D4AF37]">✦</span>
-                  <span className="text-sm text-[#A1A1AA]">
-                    {formatDate(c.date)} · {c.city}, {c.country}
-                  </span>
-                </Link>
-              ))}
-            </div>
-          ) : (
-            <p className="text-sm text-[#52525B] italic pl-2">No tour dates announced yet.</p>
-          )}
+      <section className="border-y border-[#27272A] bg-[#141417]" data-testid="concert-marquee">
+        <div className="flex items-stretch">
+          <div className="shrink-0 flex items-center px-6 md:px-12 py-6 border-r border-[#27272A] bg-[#141417] relative z-10">
+            <p className="overline whitespace-nowrap">On Tour</p>
+          </div>
+          <div className="flex-1 overflow-hidden py-6 min-w-0">
+            {marqueeItems.length > 0 ? (
+              <div className="flex animate-marquee whitespace-nowrap gap-12 pl-12">
+                {marqueeItems.map((c, i) => (
+                  <Link
+                    key={`${c.id}-${i}`}
+                    to={`/celebrities/${c.celebrity_id}`}
+                    className="flex items-center gap-3 hover:text-[#D4AF37] transition-colors"
+                    data-testid={`concert-marquee-item-${i}`}
+                  >
+                    <span className="font-serif italic text-lg text-[#F5F5DC]">{c.celebrity_name}</span>
+                    <span className="text-[#D4AF37]">✦</span>
+                    <span className="text-sm text-[#A1A1AA]">
+                      {formatDate(c.date)} · {c.city}, {c.country}
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-[#52525B] italic pl-12">No tour dates announced yet.</p>
+            )}
+          </div>
         </div>
       </section>
+
+      {/* NEAR YOU */}
+      {nearby && (nearby.concert_matches?.length > 0 || nearby.nationality_matches?.length > 0) && (
+        <section className="max-w-[1400px] mx-auto px-6 md:px-12 pt-20 md:pt-32" data-testid="near-you-section">
+          <div className="flex items-end justify-between mb-8 flex-wrap gap-4">
+            <div>
+              <p className="overline mb-3 flex items-center gap-2">
+                <MapPin className="w-3 h-3" /> Near You
+              </p>
+              <h2 className="font-serif text-4xl md:text-5xl text-[#F5F5DC]">
+                Around <em className="text-[#D4AF37] not-italic">{nearby.address?.city || nearby.address?.country}</em>
+              </h2>
+            </div>
+          </div>
+
+          {nearby.concert_matches?.length > 0 && (
+            <div className="mb-10">
+              <p className="overline mb-4">Concerts in your area</p>
+              <ul className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {nearby.concert_matches.slice(0, 6).map((c) => (
+                  <li key={`${c.celebrity_id}-${c.id}`} className="bg-[#141417] border border-[#27272A] p-5 hover:border-[#D4AF37]/40 transition-all" data-testid="near-concert-item">
+                    <Link to={`/celebrities/${c.celebrity_id}`} className="flex items-center gap-4">
+                      <div className="text-center shrink-0 border-r border-[#27272A] pr-4">
+                        <p className="font-serif text-3xl text-[#D4AF37] leading-none">{new Date(c.date).getDate()}</p>
+                        <p className="overline text-[10px] mt-1">{new Date(c.date).toLocaleString("en-US", { month: "short" })}</p>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-serif text-lg text-[#F5F5DC] truncate">{c.celebrity_name}</p>
+                        <p className="text-xs text-[#A1A1AA] truncate">{c.venue} · {c.city}, {c.country}</p>
+                      </div>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {nearby.nationality_matches?.length > 0 && (
+            <div>
+              <p className="overline mb-4">Artists from your country</p>
+              <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
+                {nearby.nationality_matches.slice(0, 6).map((c) => (
+                  <Link key={c.id} to={`/celebrities/${c.id}`} className="group relative aspect-[3/4] overflow-hidden border border-[#27272A] hover:border-[#D4AF37]/60 transition-all" data-testid="near-artist-item">
+                    <AuthImage path={c.avatar_path} fallback="https://images.unsplash.com/photo-1529139574466-a303027c1d8b?w=400&h=600&fit=crop" alt={c.name} className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#0A0A0C] via-[#0A0A0C]/30 to-transparent" />
+                    <div className="absolute bottom-0 left-0 right-0 p-3">
+                      <h3 className="font-serif text-base text-[#F5F5DC] leading-tight">{c.name}</h3>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* MODERATOR UPDATES — BENTO */}
       <section className="max-w-[1400px] mx-auto px-6 md:px-12 py-20 md:py-32">

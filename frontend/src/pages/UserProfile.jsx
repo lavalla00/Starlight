@@ -3,13 +3,16 @@ import { Link } from "react-router-dom";
 import { uploadFile, updateMe, myFollows } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import AuthImage from "@/components/AuthImage";
-import { Camera, Save, Heart } from "lucide-react";
+import { Camera, Save, Heart, MapPin } from "lucide-react";
 import { toast } from "sonner";
 
 export default function UserProfile() {
   const { user, refresh } = useAuth();
   const [headline, setHeadline] = useState(user?.headline || "");
   const [bio, setBio] = useState(user?.bio || "");
+  const [city, setCity] = useState(user?.address?.city || "");
+  const [region, setRegion] = useState(user?.address?.region || "");
+  const [country, setCountry] = useState(user?.address?.country || "");
   const [saving, setSaving] = useState(false);
   const [follows, setFollows] = useState([]);
 
@@ -29,7 +32,11 @@ export default function UserProfile() {
   const handleSave = async () => {
     setSaving(true);
     try {
-      await updateMe({ headline, bio });
+      await updateMe({
+        headline,
+        bio,
+        address: { city, region, country },
+      });
       await refresh();
       toast.success("Profile saved");
     } finally {
@@ -105,6 +112,17 @@ export default function UserProfile() {
                 placeholder="Tell other members about yourself."
                 data-testid="profile-bio-input"
               />
+            </section>
+            <section data-testid="profile-address-section">
+              <label className="overline block mb-3 flex items-center gap-2">
+                <MapPin className="w-3 h-3" /> Your Location
+              </label>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <input className="input-dark" placeholder="City" value={city} onChange={(e) => setCity(e.target.value)} data-testid="profile-city-input" />
+                <input className="input-dark" placeholder="State / Region" value={region} onChange={(e) => setRegion(e.target.value)} data-testid="profile-region-input" />
+                <input className="input-dark" placeholder="Country" value={country} onChange={(e) => setCountry(e.target.value)} data-testid="profile-country-input" />
+              </div>
+              <p className="text-xs text-[#52525B] mt-2">Used to surface artists and concerts in your area.</p>
             </section>
             <button onClick={handleSave} disabled={saving} className="btn-gold inline-flex items-center gap-2" data-testid="profile-save-button">
               <Save className="w-4 h-4" /> {saving ? "Saving…" : "Save Profile"}

@@ -248,16 +248,35 @@ async def logout(request: Request, response: Response):
 
 
 # ============= USER PROFILE =============
+class Address(BaseModel):
+    city: Optional[str] = ""
+    region: Optional[str] = ""
+    country: Optional[str] = ""
+
 class UserUpdate(BaseModel):
     headline: Optional[str] = None
     bio: Optional[str] = None
     avatar_path: Optional[str] = None
     banner_path: Optional[str] = None
+    address: Optional[Address] = None
 
 @api_router.patch("/users/me")
 async def update_me(payload: UserUpdate, request: Request):
     user = await require_user(request)
-    updates = {k: v for k, v in payload.model_dump().items() if v is not None}
+    raw = payload.model_dump()
+    updates = {}
+    for k, v in raw.items():
+        if v is None:
+            continue
+        if k == "address":
+            # Drop empty subfields so we don't overwrite with blanks
+            updates["address"] = {
+                "city": v.get("city") or "",
+                "region": v.get("region") or "",
+                "country": v.get("country") or "",
+            }
+        else:
+            updates[k] = v
     if updates:
         await db.users.update_one({"user_id": user["user_id"]}, {"$set": updates})
     fresh = await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0})
@@ -265,6 +284,8 @@ async def update_me(payload: UserUpdate, request: Request):
 
 
 # ============= CELEBRITIES =============
+GENRES = ["Pop", "Rock", "Hip-Hop", "R&B", "Country", "Jazz", "Electronic", "Classical"]
+
 class CelebrityCreate(BaseModel):
     name: str
     headline: str
@@ -278,6 +299,7 @@ class CelebrityCreate(BaseModel):
     awards: Optional[List[str]] = []
     works: Optional[List[dict]] = []
     career: Optional[List[dict]] = []
+    genres: Optional[dict] = {}  # {"Pop": 80, "Rock": 30, ...} values 0..100
 
 class CelebrityUpdate(BaseModel):
     name: Optional[str] = None
@@ -292,6 +314,7 @@ class CelebrityUpdate(BaseModel):
     awards: Optional[List[str]] = None
     works: Optional[List[dict]] = None
     career: Optional[List[dict]] = None
+    genres: Optional[dict] = None
 
 @api_router.get("/celebrities")
 async def list_celebrities(request: Request, q: Optional[str] = None, category: Optional[str] = None):
@@ -397,6 +420,73 @@ async def my_follows(request: Request):
     # preserve follow order
     by_id = {c["id"]: c for c in celebs}
     return [by_id[cid] for cid in cids if cid in by_id]
+
+
+# ============= META =============
+@api_router.get("/genres")
+async def genres():
+    return GENRES
+
+
+# ============= NEAR ME =============
+@api_router.get("/me/nearby")
+async def celebrities_near_me(request: Request):
+    user = await require_user(request)
+    addr = (user.get("address") or {})
+    country = (addr.get("country") or "").strip().lower()
+    city = (addr.get("city") or "").strip().lower()
+    if not country and not city:
+        return {"address": addr, "nationality_matches": [], "concert_matches": []}
+
+    cursor = db.celebrities.find({}, {"_id": 0})
+    nationality_matches = []
+    concert_matches = []
+    async for c in cursor:
+        nat = (c.get("nationality") or "").lower()
+        born = (c.get("born") or "").lower()
+        if country and (country in nat or country in born):
+            nationality_matches.append(c)
+        for concert in (c.get("concerts") or []):
+            con_city = (concert.get("city") or "").lower()
+            con_country = (concert.get("country") or "").lower()
+            if (city and city == con_city) or (country and country == con_country):
+                concert_matches.append({
+                    "celebrity_id": c["id"],
+                    "celebrity_name": c["name"],
+                    "celebrity_avatar": c.get("avatar_path"),
+                    **concert,
+                })
+                break  # one row per celebrity is enough
+    concert_matches.sort(key=lambda x: x.get("date", ""))
+    return {
+        "address": addr,
+        "nationality_matches": nationality_matches[:12],
+        "concert_matches": concert_matches[:12],
+    }
+
+
+# ============= COMPARE =============
+@api_router.get("/compare")
+async def compare(request: Request, ids: str = ""):
+    await require_user(request)
+    id_list = [i.strip() for i in (ids or "").split(",") if i.strip()]
+    if len(id_list) < 2:
+        raise HTTPException(400, "Provide at least 2 ids in ?ids=a,b")
+    if len(id_list) > 4:
+        raise HTTPException(400, "Compare up to 4 celebrities at a time")
+    celebs = await db.celebrities.find({"id": {"$in": id_list}}, {"_id": 0}).to_list(10)
+    by_id = {c["id"]: c for c in celebs}
+    ordered = [by_id[i] for i in id_list if i in by_id]
+    if len(ordered) != len(id_list):
+        raise HTTPException(404, "One or more celebrities not found")
+    # Build chart-ready data: [{genre, "<celeb_id>": value, ...}]
+    chart = []
+    for g in GENRES:
+        row = {"genre": g}
+        for c in ordered:
+            row[c["id"]] = int((c.get("genres") or {}).get(g, 0) or 0)
+        chart.append(row)
+    return {"celebrities": ordered, "chart": chart, "genres": GENRES}
 
 
 # ============= CONCERTS =============

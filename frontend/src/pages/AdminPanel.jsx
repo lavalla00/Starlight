@@ -16,6 +16,7 @@ import { Trash2, Plus, Edit3, Image as ImageIcon, Calendar } from "lucide-react"
 import { toast } from "sonner";
 
 const CATEGORIES = ["Musician", "Actor", "Athlete", "Author", "Director", "Model", "Other"];
+const GENRES = ["Pop", "Rock", "Hip-Hop", "R&B", "Country", "Jazz", "Electronic", "Classical"];
 
 function CelebrityForm({ initial, onClose, onSaved }) {
   const [form, setForm] = useState({
@@ -31,6 +32,7 @@ function CelebrityForm({ initial, onClose, onSaved }) {
     awards: initial?.awards || [],
     works: initial?.works || [],
     career: initial?.career || [],
+    genres: initial?.genres || {},
   });
   const [awardInput, setAwardInput] = useState("");
   const [workInput, setWorkInput] = useState({ title: "", year: "", type: "" });
@@ -148,6 +150,33 @@ function CelebrityForm({ initial, onClose, onSaved }) {
           <div>
             <p className="overline mb-2">Biography</p>
             <textarea className="input-dark min-h-[140px] resize-y" value={form.biography} onChange={(e) => set("biography", e.target.value)} data-testid="celeb-bio-input" />
+          </div>
+
+          {/* Genres (for Compare radar) */}
+          <div data-testid="celeb-genres-section">
+            <p className="overline mb-2">Genre Profile (0–100)</p>
+            <p className="text-xs text-[#52525B] mb-3">Drives the comparison radar chart.</p>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              {GENRES.map((g) => (
+                <label key={g} className="space-y-1">
+                  <span className="text-xs text-[#A1A1AA]">{g}</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    className="input-dark"
+                    value={form.genres?.[g] ?? ""}
+                    placeholder="0"
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      const v = raw === "" ? 0 : Math.max(0, Math.min(100, parseInt(raw, 10) || 0));
+                      set("genres", { ...form.genres, [g]: v });
+                    }}
+                    data-testid={`celeb-genre-${g}`}
+                  />
+                </label>
+              ))}
+            </div>
           </div>
 
           {/* Awards */}

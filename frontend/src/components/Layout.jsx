@@ -2,6 +2,7 @@ import React from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import AuthImage from "@/components/AuthImage";
+import AddressGate from "@/components/AddressGate";
 import { LogOut, Star } from "lucide-react";
 
 export default function Layout({ children }) {
@@ -32,6 +33,9 @@ export default function Layout({ children }) {
             </NavLink>
             <NavLink to="/celebrities" className={linkCls} data-testid="nav-directory">
               Directory
+            </NavLink>
+            <NavLink to="/compare" className={linkCls} data-testid="nav-compare">
+              Compare
             </NavLink>
             <NavLink to="/profile" className={linkCls} data-testid="nav-profile">
               My Profile
@@ -74,6 +78,7 @@ export default function Layout({ children }) {
         </div>
       </header>
       <main className="flex-1 pt-20">{children}</main>
+      <AddressGate />
       <footer className="border-t border-white/5 py-10 px-6 mt-20">
         <div className="max-w-[1400px] mx-auto flex flex-col md:flex-row justify-between items-center gap-3">
           <p className="overline">Starlight Directory — Editorial Edition</p>
