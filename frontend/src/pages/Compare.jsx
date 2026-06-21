@@ -46,6 +46,8 @@ export default function Compare() {
 
   // Fetch compare data whenever selection changes
   useEffect(() => {
+    // Keep URL in sync no matter how many are selected
+    setSearchParams(selectedIds.length ? { ids: selectedIds.join(",") } : {}, { replace: true });
     if (selectedIds.length < 2) {
       setData(null);
       return;
@@ -55,8 +57,6 @@ export default function Compare() {
       .then(setData)
       .catch((e) => toast.error(e?.response?.data?.detail || "Comparison failed"))
       .finally(() => setLoading(false));
-    // sync URL
-    setSearchParams({ ids: selectedIds.join(",") }, { replace: true });
   }, [selectedIds, setSearchParams]);
 
   const addCeleb = (id) => {
